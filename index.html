@@ -948,8 +948,7 @@
         const wishes = await readWishes(id); // merge so we don't wipe other people's edits
         const k = wishKey(name);
         const clean = String(text || '').trim().slice(0, WISH_MAX);
-        if (clean) wishes[k] = clean;
-        else delete wishes[k];
+        wishes[k] = clean;
         const res = await wishRequest(`${WISH_API}/${encodeURIComponent(id)}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -1702,7 +1701,7 @@
           const idx = state.participants.findIndex((p) => p.id === editingParticipantId);
           if (idx !== -1) {
             state.participants[idx] = { ...state.participants[idx], name, wishlist };
-            if (isValidStoreId(state.wishStoreId) && hasValidDraw()) {
+            if (isValidStoreId(state.wishStoreId)) {
               saveWish(state.wishStoreId, name, wishlist).catch(() => {});
             }
             showToast(`Updated ${name}!`);
