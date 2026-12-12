@@ -211,6 +211,32 @@
               <span>Another Name</span>
             </button>
           </div>
+
+          <!-- Update your own wish list (only when the link has online wish lists) -->
+          <div id="guest-mywish" class="hidden text-left p-4 rounded-2xl border border-pine-800/15 bg-pine-100/40 space-y-2.5">
+            <div class="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-pine-800">
+              <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+              <span>Your Wish List</span>
+            </div>
+            <p class="text-xs text-stone-600">Update it here and whoever drew <strong id="guest-mywish-name" class="text-pine-950"></strong> will see it.</p>
+            <textarea
+              id="guest-mywish-input"
+              rows="3"
+              maxlength="180"
+              placeholder="e.g. Coffee beans, cozy socks, a good book..."
+              class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 bg-white focus:border-pine-700 focus:ring-2 focus:ring-pine-700/20 outline-none text-sm resize-none transition"
+            ></textarea>
+            <div class="flex items-center justify-between gap-3">
+              <p id="guest-mywish-status" class="text-xs text-stone-500" aria-live="polite"></p>
+              <button
+                id="guest-mywish-save"
+                type="button"
+                class="px-5 py-2.5 rounded-xl bg-berry-700 hover:bg-berry-800 disabled:opacity-50 text-white text-sm font-semibold shrink-0 transition"
+              >
+                Save
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -631,6 +657,7 @@
                   readonly
                   class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 bg-stone-50 text-xs font-mono text-stone-700 outline-none select-all"
                 />
+                <p id="wish-sync-status" class="text-xs text-stone-500"></p>
               </div>
 
               <!-- Big Action Buttons -->
@@ -846,6 +873,7 @@
         assignments: {}, // { giverId: recipientId }
         activeTab: 'signup',
         sparklesOn: true,
+        wishStoreId: '', // jsonblob id for shared wish lists
       };
 
       let editingParticipantId = null;
@@ -853,6 +881,161 @@
       let activeRevealedEntry = null; // { g, r, w }
       let pendingConfirmAction = null;
       let toastTimer = null;
+      let wishStoreBusy = false;
+      let wishStoreFailed = false;
+      let guestWishes = null; // { nameKey: wishlist } from the online store
+      let guestWishDirty = false;
+
+      // ---------- Shared Wish Lists (free jsonblob.com store, no account) ----------
+      // The blob holds { v: 1, wishes: { lowercased name: text } }. Anyone with the
+      // group link can read and edit it, same as anyone with the link can read the draw.
+      const WISH_API = 'https://jsonblob.com/api/jsonBlob';
+      const WISH_MAX = 180;
+
+      function wishKey(name) {
+        return String(name || '').trim().toLowerCase();
+      }
+
+      async function wishRequest(url, opts) {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 8000);
+        try {
+          return await fetch(url, { ...opts, signal: ctrl.signal });
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      function isValidStoreId(id) {
+        return typeof id === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(id);
+      }
+
+      async function createWishStore() {
+        const wishes = {};
+        state.participants.forEach((p) => {
+          if (p.wishlist) wishes[wishKey(p.name)] = p.wishlist;
+        });
+        const res = await wishRequest(WISH_API, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ v: 1, wishes }),
+        });
+        if (!res.ok) throw new Error('create failed ' + res.status);
+        const loc = res.headers.get('Location') || '';
+        const id = loc.split('/').pop() || res.headers.get('X-jsonblob') || '';
+        if (!isValidStoreId(id)) throw new Error('no store id');
+        return id;
+      }
+
+      async function readWishes(id) {
+        const res = await wishRequest(`${WISH_API}/${encodeURIComponent(id)}`, {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+          cache: 'no-store',
+        });
+        if (!res.ok) throw new Error('read failed ' + res.status);
+        const data = await res.json();
+        const out = {};
+        if (data && data.wishes && typeof data.wishes === 'object') {
+          for (const [k, v] of Object.entries(data.wishes)) {
+            if (typeof v === 'string') out[k] = v.slice(0, WISH_MAX);
+          }
+        }
+        return out;
+      }
+
+      async function saveWish(id, name, text) {
+        const wishes = await readWishes(id); // merge so we don't wipe other people's edits
+        const k = wishKey(name);
+        const clean = String(text || '').trim().slice(0, WISH_MAX);
+        if (clean) wishes[k] = clean;
+        else delete wishes[k];
+        const res = await wishRequest(`${WISH_API}/${encodeURIComponent(id)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ v: 1, wishes }),
+        });
+        if (!res.ok) throw new Error('save failed ' + res.status);
+        return wishes;
+      }
+
+      async function ensureWishStore() {
+        if (!hasValidDraw() || isValidStoreId(state.wishStoreId) || wishStoreBusy || wishStoreFailed) return;
+        wishStoreBusy = true;
+        renderRevealBoard();
+        try {
+          state.wishStoreId = await createWishStore();
+          saveState();
+        } catch (e) {
+          wishStoreFailed = true;
+        } finally {
+          wishStoreBusy = false;
+          renderRevealBoard();
+        }
+      }
+
+      // Pull guests' edits into the organizer's list so the master list stays current.
+      async function pullWishesIntoState() {
+        if (!isValidStoreId(state.wishStoreId)) return;
+        try {
+          const wishes = await readWishes(state.wishStoreId);
+          let changed = false;
+          state.participants.forEach((p) => {
+            const k = wishKey(p.name);
+            if (Object.prototype.hasOwnProperty.call(wishes, k) && wishes[k] !== (p.wishlist || '')) {
+              p.wishlist = wishes[k];
+              changed = true;
+            }
+          });
+          if (changed) {
+            saveState();
+            renderAll();
+          }
+        } catch (e) {}
+      }
+
+      function resetWishStore() {
+        state.wishStoreId = '';
+        wishStoreFailed = false;
+      }
+
+      function guestWishFor(name, fallback) {
+        const k = wishKey(name);
+        if (guestWishes && Object.prototype.hasOwnProperty.call(guestWishes, k)) return guestWishes[k];
+        return fallback || '';
+      }
+
+      function ownFallbackWish(name) {
+        if (!activeGroupDraw) return '';
+        const k = wishKey(name);
+        const e = activeGroupDraw.m.find((item) => wishKey(item.r) === k);
+        return e ? e.w || '' : '';
+      }
+
+      function renderGuestWishes() {
+        if (!activeGroupDraw || !activeRevealedEntry) return;
+        const entry = activeRevealedEntry;
+        document.getElementById('guest-wishlist').textContent =
+          guestWishFor(entry.r, entry.w) || 'No specific wish list added — surprise them with something thoughtful!';
+        const box = document.getElementById('guest-mywish');
+        const hasStore = isValidStoreId(activeGroupDraw.s);
+        box.classList.toggle('hidden', !hasStore);
+        if (hasStore && !guestWishDirty) {
+          document.getElementById('guest-mywish-input').value = guestWishFor(entry.g, ownFallbackWish(entry.g));
+        }
+      }
+
+      function refreshGuestWishes() {
+        const draw = activeGroupDraw;
+        if (!draw || !isValidStoreId(draw.s)) return;
+        readWishes(draw.s)
+          .then((w) => {
+            if (activeGroupDraw !== draw) return;
+            guestWishes = w;
+            renderGuestWishes();
+          })
+          .catch(() => {});
+      }
       let snowInterval = null;
 
       // ---------- UTF-8 Safe Base64URL Encoding for Single Group Link ----------
@@ -898,6 +1081,7 @@
           b: state.budget || 'Flexible',
           d: state.exchangeDate || 'Christmas Day',
           m: matches,
+          s: isValidStoreId(state.wishStoreId) ? state.wishStoreId : undefined,
         };
       }
 
@@ -1026,6 +1210,9 @@
         const heroImg = document.getElementById('hero-banner-img');
         const guestImg = document.getElementById('guest-banner-img');
         if (heroImg && guestImg && !guestImg.src) guestImg.src = heroImg.src;
+        guestWishes = null;
+        guestWishDirty = false;
+        refreshGuestWishes();
 
         document.getElementById('guest-event-title').textContent = drawPayload.e || 'Christmas Secret Santa';
         document.getElementById('guest-header-budget').textContent = `Budget: ${drawPayload.b || 'Flexible'}`;
@@ -1084,12 +1271,17 @@
         }
 
         activeRevealedEntry = entry;
+        guestWishDirty = false;
+        document.getElementById('guest-mywish-status').textContent = '';
+        document.getElementById('guest-mywish-name').textContent = 'you';
         document.getElementById('guest-giver-name').textContent = entry.g;
         document.getElementById('guest-recipient-name').textContent = entry.r;
         document.getElementById('guest-budget-pill').textContent = `Budget: ${activeGroupDraw.b || 'Flexible'}`;
         document.getElementById('guest-date-pill').textContent = `Date: ${activeGroupDraw.d || 'Christmas Day'}`;
         document.getElementById('guest-wishlist').textContent =
           entry.w || 'No specific wish list added — surprise them with something thoughtful!';
+        renderGuestWishes();
+        refreshGuestWishes();
 
         document.getElementById('guest-step-lookup').classList.add('hidden');
         document.getElementById('guest-step-revealed').classList.remove('hidden');
@@ -1409,6 +1601,20 @@
         board.classList.remove('hidden');
 
         linkOutput.value = buildGroupShareLink();
+
+        const syncEl = document.getElementById('wish-sync-status');
+        if (wishStoreBusy) {
+          syncEl.className = 'text-xs text-stone-500';
+          syncEl.textContent = 'Setting up wish lists…';
+        } else if (isValidStoreId(state.wishStoreId)) {
+          syncEl.className = 'text-xs text-pine-800';
+          syncEl.textContent = '✓ Everyone can update their own wish list from this link.';
+        } else if (wishStoreFailed) {
+          syncEl.className = 'text-xs text-berry-700';
+          syncEl.textContent = "Couldn't turn on wish list updates (no connection?). The link still works; re-open this page to try again.";
+        } else {
+          syncEl.textContent = '';
+        }
         countEl.textContent = String(state.participants.length);
 
         pillsEl.innerHTML = state.participants
@@ -1496,6 +1702,9 @@
           const idx = state.participants.findIndex((p) => p.id === editingParticipantId);
           if (idx !== -1) {
             state.participants[idx] = { ...state.participants[idx], name, wishlist };
+            if (isValidStoreId(state.wishStoreId) && hasValidDraw()) {
+              saveWish(state.wishStoreId, name, wishlist).catch(() => {});
+            }
             showToast(`Updated ${name}!`);
           }
         } else {
@@ -1558,6 +1767,7 @@
         }
 
         state.assignments = result;
+        ensureWishStore();
         if (switchToReveal) {
           state.activeTab = 'reveal';
         }
@@ -1615,7 +1825,38 @@
           revealGuestMatchByName(name);
         });
 
+        document.getElementById('guest-mywish-input').addEventListener('input', () => {
+          guestWishDirty = true;
+          document.getElementById('guest-mywish-status').textContent = '';
+        });
+
+        document.getElementById('guest-mywish-save').addEventListener('click', async () => {
+          const draw = activeGroupDraw;
+          const entry = activeRevealedEntry;
+          if (!draw || !entry || !isValidStoreId(draw.s)) return;
+          const btn = document.getElementById('guest-mywish-save');
+          const status = document.getElementById('guest-mywish-status');
+          const text = document.getElementById('guest-mywish-input').value;
+          btn.disabled = true;
+          status.className = 'text-xs text-stone-500';
+          status.textContent = 'Saving…';
+          try {
+            const wishes = await saveWish(draw.s, entry.g, text);
+            if (activeGroupDraw === draw) guestWishes = wishes;
+            guestWishDirty = false;
+            status.className = 'text-xs text-pine-800 font-medium';
+            status.textContent = 'Saved! Your Secret Santa will see it.';
+          } catch (e) {
+            status.className = 'text-xs text-berry-700 font-medium';
+            status.textContent = "Couldn't save. Check your connection and try again.";
+          } finally {
+            btn.disabled = false;
+          }
+        });
+
         document.getElementById('guest-check-another-btn').addEventListener('click', () => {
+          guestWishDirty = false;
+          document.getElementById('guest-mywish').classList.add('hidden');
           activeRevealedEntry = null;
           document.getElementById('guest-name-input').value = '';
           document.getElementById('guest-lookup-error').classList.add('hidden');
@@ -1626,7 +1867,7 @@
 
         document.getElementById('guest-copy-reminder-btn').addEventListener('click', () => {
           if (!activeGroupDraw || !activeRevealedEntry) return;
-          const text = `${activeGroupDraw.e}\nYou are Secret Santa for: ${activeRevealedEntry.r}\nBudget: ${activeGroupDraw.b}\nDate: ${activeGroupDraw.d}${activeRevealedEntry.w ? '\nWish list: ' + activeRevealedEntry.w : ''}`;
+          const text = `${activeGroupDraw.e}\nYou are Secret Santa for: ${activeRevealedEntry.r}\nBudget: ${activeGroupDraw.b}\nDate: ${activeGroupDraw.d}${(() => { const w = guestWishFor(activeRevealedEntry.r, activeRevealedEntry.w); return w ? '\nWish list: ' + w : ''; })()}`;
           copyText(text, 'Match reminder copied!');
         });
 
@@ -1672,11 +1913,19 @@
         });
 
         document.getElementById('copy-group-link-btn').addEventListener('click', () => {
+          if (wishStoreBusy) {
+            showToast('One sec, setting up wish lists…');
+            return;
+          }
           const link = buildGroupShareLink();
           if (link) copyText(link, 'Group link copied!');
         });
 
         document.getElementById('copy-group-message-btn').addEventListener('click', () => {
+          if (wishStoreBusy) {
+            showToast('One sec, setting up wish lists…');
+            return;
+          }
           const link = buildGroupShareLink();
           if (!link) return;
           const msg = `🎄 ${state.eventTitle} is drawn! Open this link, enter your name, and see who you're buying for (Budget: ${state.budget}, Date: ${state.exchangeDate}):\n${link}`;
@@ -1739,6 +1988,7 @@
             'This will remove everyone from the hat and clear any drawn matches.',
             () => {
               state.participants = [];
+              resetWishStore();
               state.exclusions = [];
               invalidateDraw();
               resetForm();
@@ -1875,6 +2125,7 @@
             'This clears all current names, exclusions, and matches so you can set up a brand-new Secret Santa.',
             () => {
               state.participants = [];
+              resetWishStore();
               state.exclusions = [];
               invalidateDraw();
               state.activeTab = 'signup';
@@ -1914,7 +2165,10 @@
       bindEvents();
       syncSparkles();
       renderAll();
-      checkHashForGroupLink();
+      if (!checkHashForGroupLink()) {
+        pullWishesIntoState();
+        ensureWishStore();
+      }
     })();
   </script>
 </body>
