@@ -1,0 +1,1913 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Christmas Secret Santa — One Link for Everyone</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            serif: ['Playfair Display', 'Georgia', 'serif'],
+          },
+          colors: {
+            cream: '#FAF6F0',
+            pine: {
+              950: '#0D261C',
+              900: '#143326',
+              800: '#1B4332',
+              700: '#245942',
+              100: '#E6F0EB',
+            },
+            berry: {
+              800: '#8C1D18',
+              700: '#B0231C',
+              600: '#C82D25',
+              100: '#FCECEB',
+            },
+            gold: {
+              600: '#9E741E',
+              500: '#C59632',
+              400: '#DFB657',
+              100: '#FAF1DC',
+            },
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      background-color: #FAF6F0;
+      color: #1F2933;
+      overflow-x: hidden;
+    }
+    .gift-pattern {
+      background-image: radial-gradient(rgba(197, 150, 50, 0.14) 1px, transparent 1px);
+      background-size: 22px 22px;
+    }
+    @keyframes popIn {
+      0% { opacity: 0; transform: scale(0.94) translateY(8px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .animate-pop {
+      animation: popIn 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-4px); }
+    }
+    .animate-float {
+      animation: floatSlow 3.2s ease-in-out infinite;
+    }
+    .snowflake {
+      position: fixed;
+      top: -12px;
+      pointer-events: none;
+      z-index: 5;
+      color: rgba(197, 150, 50, 0.45);
+      user-select: none;
+      animation: snowfall linear forwards;
+    }
+    @keyframes snowfall {
+      to {
+        transform: translateY(105vh) rotate(220deg);
+        opacity: 0;
+      }
+    }
+  </style>
+</head>
+<body class="font-sans antialiased min-h-screen flex flex-col gift-pattern">
+  <!-- Decorative Snow Container -->
+  <div id="snow-layer" aria-hidden="true"></div>
+
+  <!-- ==================== STANDALONE GROUP LINK VIEW (ENTER YOUR NAME) ==================== -->
+  <div id="guest-view" class="hidden min-h-screen flex flex-col">
+    <!-- Preview Banner (shown only when organizer clicks Preview) -->
+    <div id="guest-preview-bar" class="hidden bg-pine-950 text-white px-4 py-2.5 border-b border-white/10">
+      <div class="max-w-3xl mx-auto flex items-center justify-between gap-3 text-xs sm:text-sm">
+        <span class="inline-flex items-center gap-2 text-gold-400 font-medium">
+          <i data-lucide="eye" class="w-4 h-4"></i>
+          <span>Previewing the shared group link — try typing any name!</span>
+        </span>
+        <button
+          id="exit-guest-preview-btn"
+          type="button"
+          class="px-3 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white font-semibold text-xs transition shrink-0"
+        >
+          Back to Organizer
+        </button>
+      </div>
+    </div>
+
+    <div class="flex-1 flex items-center justify-center p-4 sm:p-6">
+      <div class="max-w-md w-full bg-white rounded-3xl shadow-xl border border-stone-200 overflow-hidden animate-pop">
+        <div class="relative h-40 w-full bg-pine-950 overflow-hidden">
+          <img
+            id="guest-banner-img"
+            alt="Festive Christmas Secret Santa gifts"
+            class="w-full h-full object-cover object-center opacity-60 max-w-full"
+          />
+          <div class="absolute inset-0 bg-gradient-to-t from-pine-950 via-pine-950/65 to-transparent"></div>
+          <div class="absolute inset-x-0 bottom-0 p-5 text-white text-center">
+            <p class="text-[11px] font-semibold uppercase tracking-widest text-gold-400">Secret Santa Draw</p>
+            <h1 id="guest-event-title" class="font-serif text-2xl sm:text-3xl font-bold mt-0.5">Christmas Secret Santa</h1>
+            <div class="flex items-center justify-center gap-2 mt-2 text-xs text-pine-100/90">
+              <span id="guest-header-budget" class="px-2.5 py-0.5 rounded-full bg-white/15 border border-white/20"></span>
+              <span id="guest-header-date" class="px-2.5 py-0.5 rounded-full bg-white/15 border border-white/20"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 1: Enter Your Name -->
+        <div id="guest-step-lookup" class="p-6 sm:p-7 space-y-5">
+          <div class="text-center space-y-1.5">
+            <div class="w-14 h-14 mx-auto rounded-2xl bg-berry-100 text-berry-700 flex items-center justify-center animate-float mb-2">
+              <i data-lucide="gift" class="w-7 h-7"></i>
+            </div>
+            <h2 class="font-serif text-2xl font-bold text-pine-950">Who Are You Buying For?</h2>
+            <p class="text-sm text-stone-600">Type your name below to unwrap your Secret Santa match.</p>
+          </div>
+
+          <form id="guest-lookup-form" class="space-y-3.5" novalidate>
+            <div>
+              <label for="guest-name-input" class="block text-sm font-semibold text-stone-800 mb-1.5">Your Name</label>
+              <input
+                id="guest-name-input"
+                type="text"
+                placeholder="Type your name..."
+                autocomplete="off"
+                class="w-full px-4 py-3 rounded-xl border border-stone-300 bg-stone-50/70 focus:bg-white focus:border-pine-700 focus:ring-2 focus:ring-pine-700/20 outline-none text-base transition"
+                required
+              />
+              <p id="guest-lookup-error" class="hidden text-xs text-berry-700 font-medium mt-1.5"></p>
+            </div>
+
+            <button
+              type="submit"
+              class="w-full py-3.5 px-5 rounded-2xl bg-berry-700 hover:bg-berry-800 active:scale-[0.99] text-white font-semibold text-base shadow-sm inline-flex items-center justify-center gap-2 transition"
+            >
+              <i data-lucide="sparkles" class="w-5 h-5 text-gold-400"></i>
+              <span>See Who I Got</span>
+            </button>
+          </form>
+
+          <!-- Quick Tap Name Chips (helpful if unsure of spelling) -->
+          <div class="pt-3 border-t border-stone-100 text-center">
+            <p class="text-xs text-stone-500 mb-2">Or tap your name:</p>
+            <div id="guest-name-chips" class="flex flex-wrap justify-center gap-1.5"></div>
+          </div>
+        </div>
+
+        <!-- Step 2: Unwrapped Match -->
+        <div id="guest-step-revealed" class="hidden p-6 sm:p-7 text-center space-y-5">
+          <p class="text-sm font-medium text-stone-600">Hi <strong id="guest-giver-name" class="text-pine-950"></strong>, your draw is ready!</p>
+
+          <div class="p-5 rounded-2xl bg-gradient-to-br from-cream to-gold-100/80 border border-gold-400/50 space-y-2">
+            <p class="text-xs font-semibold uppercase tracking-widest text-pine-800">You are buying a gift for</p>
+            <div id="guest-recipient-name" class="font-serif text-3xl sm:text-4xl font-bold text-berry-700 py-1"></div>
+            <div class="flex flex-wrap items-center justify-center gap-2 pt-1 text-xs text-stone-600">
+              <span id="guest-budget-pill" class="px-2.5 py-1 rounded-full bg-white/90 border border-stone-200 font-medium"></span>
+              <span id="guest-date-pill" class="px-2.5 py-1 rounded-full bg-white/90 border border-stone-200 font-medium"></span>
+            </div>
+          </div>
+
+          <div class="text-left p-4 rounded-2xl bg-stone-50 border border-stone-200/80">
+            <div class="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-pine-800 mb-1.5">
+              <i data-lucide="heart" class="w-3.5 h-3.5 text-berry-700"></i>
+              <span>Their Gift Ideas / Wish List</span>
+            </div>
+            <p id="guest-wishlist" class="text-sm text-stone-700 leading-relaxed"></p>
+          </div>
+
+          <div class="flex flex-col sm:flex-row gap-2.5">
+            <button
+              id="guest-copy-reminder-btn"
+              type="button"
+              class="flex-1 py-3 px-4 rounded-xl bg-pine-800 hover:bg-pine-900 text-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition"
+            >
+              <i data-lucide="copy" class="w-4 h-4"></i>
+              <span>Copy Reminder</span>
+            </button>
+            <button
+              id="guest-check-another-btn"
+              type="button"
+              class="flex-1 py-3 px-4 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 text-stone-700 font-semibold text-sm inline-flex items-center justify-center gap-2 transition"
+            >
+              <i data-lucide="arrow-left" class="w-4 h-4"></i>
+              <span>Another Name</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== ORGANIZER APP SHELL ==================== -->
+  <div id="organizer-shell" class="flex-1 flex flex-col">
+    <!-- Hero Banner -->
+    <header class="relative w-full overflow-hidden bg-pine-950 text-white shadow-md">
+      <div class="relative h-56 sm:h-64 md:h-72 w-full">
+        <img
+          id="hero-banner-img"
+          src="images/hero.jpg"
+          alt="Festive Christmas Secret Santa gift exchange table"
+          class="w-full h-full object-cover object-center opacity-55 max-w-full"
+        />
+        <div class="absolute inset-0 bg-gradient-to-t from-pine-950 via-pine-950/65 to-pine-950/30"></div>
+
+        <!-- Top Bar Controls -->
+        <div class="absolute top-3 right-3 sm:top-4 sm:right-6 flex items-center gap-2 z-10">
+          <button
+            id="toggle-snow-btn"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-white/15 hover:bg-white/25 backdrop-blur-sm border border-white/20 text-white transition"
+            title="Toggle festive sparkles"
+          >
+            <i data-lucide="sparkles" class="w-3.5 h-3.5 text-gold-400"></i>
+            <span id="snow-btn-label">Sparkles On</span>
+          </button>
+          <button
+            id="open-settings-btn"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-white/15 hover:bg-white/25 backdrop-blur-sm border border-white/20 text-white transition"
+          >
+            <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-gold-400"></i>
+            <span>Event Details</span>
+          </button>
+        </div>
+
+        <!-- Hero Content -->
+        <div class="absolute inset-x-0 bottom-0 max-w-5xl mx-auto px-4 sm:px-6 pb-6 sm:pb-7">
+          <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+            <div>
+              <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-berry-700/90 border border-berry-600/60 text-xs font-semibold tracking-wide uppercase mb-2">
+                <i data-lucide="gift" class="w-3.5 h-3.5"></i>
+                <span>Secret Santa Exchange</span>
+              </div>
+              <h1 id="hero-title" class="font-serif text-3xl sm:text-4xl font-bold tracking-tight text-white drop-shadow-sm">
+                Christmas 2026 Secret Santa
+              </h1>
+              <p class="text-sm sm:text-base text-pine-100/90 mt-1">
+                Add everyone's names, draw matches, and share one link where anyone types their name to see who they got.
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
+              <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/15 backdrop-blur-sm border border-white/20">
+                <i data-lucide="users" class="w-4 h-4 text-gold-400"></i>
+                <span id="hero-count">4 in the hat</span>
+              </span>
+              <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/15 backdrop-blur-sm border border-white/20">
+                <i data-lucide="tag" class="w-4 h-4 text-gold-400"></i>
+                <span id="hero-budget">Budget: $30</span>
+              </span>
+              <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/15 backdrop-blur-sm border border-white/20">
+                <i data-lucide="calendar" class="w-4 h-4 text-gold-400"></i>
+                <span id="hero-date">25 Dec 2026</span>
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="sticky top-0 z-20 bg-cream/95 backdrop-blur-md border-b border-stone-200/80 shadow-xs">
+      <div class="max-w-5xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-2 py-2.5">
+        <div class="flex items-center gap-1.5 sm:gap-2" role="tablist" aria-label="Secret Santa stages">
+          <button
+            id="tab-signup"
+            type="button"
+            role="tab"
+            aria-selected="true"
+            class="inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl text-sm font-semibold transition"
+          >
+            <span class="w-5 h-5 rounded-full text-xs flex items-center justify-center font-bold bg-current/15">1</span>
+            <span>Put Names In</span>
+          </button>
+          <button
+            id="tab-reveal"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            class="inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl text-sm font-semibold transition"
+          >
+            <span class="w-5 h-5 rounded-full text-xs flex items-center justify-center font-bold bg-current/15">2</span>
+            <span>Share Group Link</span>
+            <span id="tab-reveal-badge" class="hidden px-1.5 py-0.5 rounded-full text-[11px] font-bold bg-berry-700 text-white">Ready</span>
+          </button>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button
+            id="reset-exchange-btn"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium text-stone-600 hover:text-berry-700 hover:bg-berry-100/70 transition"
+            title="Start a fresh exchange"
+          >
+            <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+            <span class="hidden sm:inline">Start Fresh</span>
+          </button>
+        </div>
+      </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+
+      <!-- ==================== VIEW 1: PUT NAMES IN ==================== -->
+      <section id="view-signup" class="space-y-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+          <!-- Left Column: Join Form -->
+          <div class="lg:col-span-5 space-y-4">
+            <div class="bg-white rounded-2xl shadow-sm border border-stone-200/90 overflow-hidden">
+              <div class="bg-pine-800 px-5 py-4 text-white flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                  <div class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center">
+                    <i data-lucide="user-plus" class="w-5 h-5 text-gold-400"></i>
+                  </div>
+                  <div>
+                    <h2 id="form-heading" class="font-serif text-lg font-bold leading-tight">Put a Name in the Hat</h2>
+                    <p class="text-xs text-pine-100/80">Add yourself or anyone in your group</p>
+                  </div>
+                </div>
+                <button
+                  id="cancel-edit-btn"
+                  type="button"
+                  class="hidden text-xs px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white transition"
+                >
+                  Cancel Edit
+                </button>
+              </div>
+
+              <form id="join-form" class="p-5 space-y-4" novalidate>
+                <div>
+                  <label for="input-name" class="block text-sm font-semibold text-stone-800 mb-1.5">
+                    Name <span class="text-berry-700">*</span>
+                  </label>
+                  <input
+                    id="input-name"
+                    type="text"
+                    maxlength="45"
+                    placeholder="e.g. Sarah, Uncle Tom, Alex M."
+                    autocomplete="off"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 bg-stone-50/50 focus:bg-white focus:border-pine-700 focus:ring-2 focus:ring-pine-700/20 outline-none text-sm transition"
+                    required
+                  />
+                  <p id="name-error" class="hidden text-xs text-berry-700 font-medium mt-1.5"></p>
+                </div>
+
+                <div>
+                  <label for="input-wishlist" class="block text-sm font-semibold text-stone-800 mb-1.5">
+                    Gift Ideas / Wish List <span class="text-xs font-normal text-stone-500">(optional)</span>
+                  </label>
+                  <textarea
+                    id="input-wishlist"
+                    rows="3"
+                    maxlength="180"
+                    placeholder="e.g. Specialty coffee beans, cozy socks, mystery novels, dark chocolate..."
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 bg-stone-50/50 focus:bg-white focus:border-pine-700 focus:ring-2 focus:ring-pine-700/20 outline-none text-sm resize-none transition"
+                  ></textarea>
+                </div>
+
+                <button
+                  id="submit-name-btn"
+                  type="submit"
+                  class="w-full py-3 px-4 rounded-xl bg-berry-700 hover:bg-berry-800 active:scale-[0.99] text-white font-semibold text-sm shadow-sm inline-flex items-center justify-center gap-2 transition"
+                >
+                  <i data-lucide="sparkles" class="w-4 h-4"></i>
+                  <span id="submit-btn-text">Add Name to the Hat</span>
+                </button>
+              </form>
+
+              <!-- Quick Bulk Add Toggle -->
+              <div class="px-5 pb-4 pt-1 border-t border-stone-100">
+                <button
+                  id="toggle-bulk-btn"
+                  type="button"
+                  class="text-xs font-medium text-pine-800 hover:text-pine-950 inline-flex items-center gap-1.5 py-1 transition"
+                >
+                  <i data-lucide="list-plus" class="w-3.5 h-3.5"></i>
+                  <span>Adding a whole group? Paste multiple names at once</span>
+                </button>
+                <div id="bulk-panel" class="hidden mt-3 space-y-2.5">
+                  <textarea
+                    id="bulk-names-input"
+                    rows="3"
+                    placeholder="Enter names separated by commas or new lines&#10;e.g. Emma, Jack, Priya, Lucas"
+                    class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-stone-50 focus:bg-white focus:border-pine-700 outline-none text-xs resize-none"
+                  ></textarea>
+                  <div class="flex justify-end gap-2">
+                    <button
+                      id="bulk-cancel-btn"
+                      type="button"
+                      class="px-3 py-1.5 rounded-lg text-xs font-medium text-stone-600 hover:bg-stone-100 transition"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      id="bulk-add-btn"
+                      type="button"
+                      class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-pine-800 hover:bg-pine-900 text-white transition"
+                    >
+                      Add All Names
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Optional Exclusions Accordion -->
+            <div class="bg-white rounded-2xl shadow-sm border border-stone-200/90 overflow-hidden">
+              <button
+                id="toggle-exclusions-btn"
+                type="button"
+                class="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-stone-50/80 transition"
+              >
+                <div class="flex items-center gap-2.5">
+                  <div class="w-8 h-8 rounded-lg bg-gold-100 text-gold-600 flex items-center justify-center">
+                    <i data-lucide="shield-ban" class="w-4 h-4"></i>
+                  </div>
+                  <div>
+                    <div class="text-sm font-semibold text-stone-800 flex items-center gap-2">
+                      <span>Keep Pairs Apart</span>
+                      <span id="exclusions-count-badge" class="hidden px-2 py-0.5 rounded-full text-[11px] font-bold bg-gold-100 text-gold-600">0</span>
+                    </div>
+                    <p class="text-xs text-stone-500">Stop partners or siblings from drawing each other</p>
+                  </div>
+                </div>
+                <i id="exclusions-chevron" data-lucide="chevron-down" class="w-4 h-4 text-stone-400 transition-transform"></i>
+              </button>
+
+              <div id="exclusions-panel" class="hidden px-5 pb-5 pt-2 border-t border-stone-100 space-y-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <select id="excl-person-a" class="px-3 py-2 rounded-xl border border-stone-300 bg-stone-50 text-sm outline-none focus:border-pine-700"></select>
+                  <select id="excl-person-b" class="px-3 py-2 rounded-xl border border-stone-300 bg-stone-50 text-sm outline-none focus:border-pine-700"></select>
+                </div>
+                <button
+                  id="add-exclusion-btn"
+                  type="button"
+                  class="w-full py-2 px-3 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
+                >
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                  <span>Add Pair Exclusion (Both Ways)</span>
+                </button>
+                <ul id="exclusions-list" class="space-y-1.5 text-xs"></ul>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Column: Names in the Hat + Draw CTA -->
+          <div class="lg:col-span-7 space-y-4">
+            <div class="bg-white rounded-2xl shadow-sm border border-stone-200/90 p-5">
+              <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-stone-100">
+                <div>
+                  <h2 class="font-serif text-xl font-bold text-pine-950 flex items-center gap-2">
+                    <span>Names in the Hat</span>
+                    <span id="hat-count-pill" class="px-2.5 py-0.5 rounded-full text-xs font-sans font-bold bg-pine-100 text-pine-800">0</span>
+                  </h2>
+                  <p id="hat-subtitle" class="text-xs text-stone-500 mt-0.5">Add at least 3 people to draw Secret Santa matches.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button
+                    id="load-demo-btn"
+                    type="button"
+                    class="hidden px-3 py-1.5 rounded-lg text-xs font-medium bg-gold-100 hover:bg-gold-400/30 text-gold-600 transition"
+                  >
+                    Load Sample Group
+                  </button>
+                  <button
+                    id="clear-all-btn"
+                    type="button"
+                    class="px-3 py-1.5 rounded-lg text-xs font-medium text-stone-500 hover:text-berry-700 hover:bg-berry-100/60 transition"
+                  >
+                    Clear List
+                  </button>
+                </div>
+              </div>
+
+              <!-- Draw Status Banner if Already Drawn -->
+              <div id="already-drawn-banner" class="hidden mt-4 p-3.5 rounded-xl bg-pine-100/80 border border-pine-800/15 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5 text-sm text-pine-900">
+                  <i data-lucide="check-circle-2" class="w-5 h-5 text-pine-700 shrink-0"></i>
+                  <span>Matches are drawn! Your single group link is ready to share.</span>
+                </div>
+                <button
+                  id="go-to-reveal-btn"
+                  type="button"
+                  class="px-3.5 py-1.5 rounded-lg bg-pine-800 hover:bg-pine-900 text-white text-xs font-semibold transition"
+                >
+                  Get Group Link
+                </button>
+              </div>
+
+              <!-- Participants Grid -->
+              <div id="participants-container" class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+
+              <!-- Empty State -->
+              <div id="empty-hat-state" class="hidden py-10 text-center space-y-3">
+                <div class="w-14 h-14 mx-auto rounded-2xl bg-pine-100 text-pine-800 flex items-center justify-center">
+                  <i data-lucide="gift" class="w-7 h-7"></i>
+                </div>
+                <div>
+                  <p class="font-semibold text-stone-800">The Santa hat is empty!</p>
+                  <p class="text-xs text-stone-500 mt-1">Type a name on the left to add the first person, or load a sample group to test it out.</p>
+                </div>
+              </div>
+
+              <!-- Draw Action Footer -->
+              <div class="mt-6 pt-5 border-t border-stone-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div id="draw-readiness-text" class="text-xs text-stone-600 flex items-center gap-2">
+                  <i data-lucide="info" class="w-4 h-4 text-pine-700 shrink-0"></i>
+                  <span>Ready to shuffle and generate one link for the whole group.</span>
+                </div>
+                <button
+                  id="draw-names-btn"
+                  type="button"
+                  class="px-6 py-3 rounded-xl bg-pine-800 hover:bg-pine-900 disabled:opacity-45 disabled:cursor-not-allowed text-white font-semibold text-sm shadow-sm inline-flex items-center justify-center gap-2 transition shrink-0"
+                >
+                  <i data-lucide="shuffle" class="w-4 h-4 text-gold-400"></i>
+                  <span id="draw-btn-label">Draw Secret Santa Names</span>
+                </button>
+              </div>
+              <p id="draw-error-msg" class="hidden mt-3 p-3 rounded-xl bg-berry-100 text-berry-800 text-xs font-medium"></p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 2: SHARE ONE GROUP LINK ==================== -->
+      <section id="view-reveal" class="hidden space-y-6">
+        <!-- Not Drawn Yet Guard -->
+        <div id="reveal-not-ready" class="hidden bg-white rounded-2xl border border-stone-200 p-10 text-center space-y-4">
+          <div class="w-16 h-16 mx-auto rounded-2xl bg-berry-100 text-berry-700 flex items-center justify-center">
+            <i data-lucide="link-2" class="w-8 h-8"></i>
+          </div>
+          <div class="max-w-md mx-auto">
+            <h2 class="font-serif text-2xl font-bold text-pine-950">No Matches Drawn Yet</h2>
+            <p class="text-sm text-stone-600 mt-1.5">Add at least 3 names to the hat first, then click "Draw Secret Santa Names" to create your shareable group link.</p>
+          </div>
+          <button
+            id="back-to-signup-btn"
+            type="button"
+            class="px-5 py-2.5 rounded-xl bg-pine-800 hover:bg-pine-900 text-white text-sm font-semibold transition"
+          >
+            Go Add Names
+          </button>
+        </div>
+
+        <!-- Ready Single Group Link Card -->
+        <div id="reveal-board" class="hidden space-y-5">
+          <!-- Main Share Card -->
+          <div class="bg-white rounded-2xl shadow-sm border border-stone-200/90 overflow-hidden">
+            <div class="bg-gradient-to-r from-pine-900 to-pine-800 px-6 py-5 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div class="space-y-1">
+                <div class="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-gold-400">
+                  <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                  <span>Draw Complete — One Link for Everyone</span>
+                </div>
+                <h2 class="font-serif text-2xl font-bold">Send This Link to Your Group Chat</h2>
+                <p class="text-xs sm:text-sm text-pine-100/85">Everyone opens the same link, types their name, and sees who they're buying for.</p>
+              </div>
+              <button
+                id="preview-group-link-btn"
+                type="button"
+                class="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition shrink-0"
+              >
+                <i data-lucide="eye" class="w-4 h-4 text-gold-400"></i>
+                <span>Preview Group Link</span>
+              </button>
+            </div>
+
+            <div class="p-6 space-y-5">
+              <!-- Hosted Base URL Setting -->
+              <div class="p-4 rounded-xl bg-cream border border-gold-400/40 space-y-2.5">
+                <div class="flex items-center gap-1.5 text-xs font-semibold text-pine-900 uppercase tracking-wider">
+                  <i data-lucide="globe" class="w-3.5 h-3.5 text-gold-600"></i>
+                  <span>Step 1: Where this page is hosted</span>
+                </div>
+                <p class="text-xs text-stone-600">
+                  If you host this HTML file on Netlify Drop, GitHub Pages, or Vercel, paste its live web address below (when opened on your hosted site, this fills in automatically).
+                </p>
+                <div class="flex flex-col sm:flex-row gap-2">
+                  <input
+                    id="base-url-input"
+                    type="url"
+                    placeholder="https://your-name.github.io/secret-santa/"
+                    class="flex-1 px-3.5 py-2 rounded-xl border border-stone-300 bg-white focus:border-pine-700 outline-none text-xs sm:text-sm transition"
+                  />
+                  <button
+                    id="save-base-url-btn"
+                    type="button"
+                    class="px-4 py-2 rounded-xl bg-pine-800 hover:bg-pine-900 text-white text-xs font-semibold transition shrink-0"
+                  >
+                    Update Link
+                  </button>
+                </div>
+              </div>
+
+              <!-- Generated Group Link Box -->
+              <div class="space-y-2">
+                <label for="group-link-output" class="block text-xs font-semibold uppercase tracking-wider text-stone-500">
+                  Step 2: Copy &amp; share with everyone (<span id="group-link-count">4</span> names included)
+                </label>
+                <input
+                  id="group-link-output"
+                  type="text"
+                  readonly
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 bg-stone-50 text-xs font-mono text-stone-700 outline-none select-all"
+                />
+              </div>
+
+              <!-- Big Action Buttons -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  id="copy-group-link-btn"
+                  type="button"
+                  class="py-3.5 px-5 rounded-xl bg-berry-700 hover:bg-berry-800 text-white font-semibold text-sm shadow-sm inline-flex items-center justify-center gap-2 transition"
+                >
+                  <i data-lucide="link" class="w-4 h-4"></i>
+                  <span>Copy Group Link</span>
+                </button>
+                <button
+                  id="copy-group-message-btn"
+                  type="button"
+                  class="py-3.5 px-5 rounded-xl bg-pine-800 hover:bg-pine-900 text-white font-semibold text-sm shadow-sm inline-flex items-center justify-center gap-2 transition"
+                >
+                  <i data-lucide="message-square" class="w-4 h-4 text-gold-400"></i>
+                  <span>Copy Group Chat Message</span>
+                </button>
+              </div>
+
+              <!-- Included Names Pill List -->
+              <div class="pt-4 border-t border-stone-100">
+                <p class="text-xs font-semibold text-stone-500 uppercase tracking-wider mb-2.5">People in this draw</p>
+                <div id="drawn-people-pills" class="flex flex-wrap gap-2"></div>
+              </div>
+
+              <!-- Organizer Utilities Footer -->
+              <div class="pt-4 border-t border-stone-100 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-2">
+                  <button
+                    id="redraw-btn"
+                    type="button"
+                    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-stone-100 hover:bg-stone-200 text-stone-800 transition"
+                  >
+                    <i data-lucide="shuffle" class="w-3.5 h-3.5"></i>
+                    <span>Re-Draw Everyone</span>
+                  </button>
+                  <button
+                    id="edit-list-btn"
+                    type="button"
+                    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-stone-100 hover:bg-stone-200 text-stone-800 transition"
+                  >
+                    <i data-lucide="users" class="w-3.5 h-3.5"></i>
+                    <span>Edit Names</span>
+                  </button>
+                </div>
+
+                <button
+                  id="organizer-peek-btn"
+                  type="button"
+                  class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-gold-500/40 bg-gold-100/70 hover:bg-gold-100 text-gold-600 transition"
+                >
+                  <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+                  <span>Organizer Master List</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="py-5 text-center text-xs text-stone-500 border-t border-stone-200/70 bg-white/50">
+      <p>The entire draw is packed right into one shareable link — no accounts or servers required.</p>
+    </footer>
+  </div>
+
+  <!-- ==================== MODAL: EVENT SETTINGS ==================== -->
+  <div id="settings-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-pine-950/70 backdrop-blur-xs" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden animate-pop border border-stone-200">
+      <div class="px-5 py-4 bg-pine-900 text-white flex items-center justify-between">
+        <h3 id="settings-modal-title" class="font-serif text-lg font-bold">Exchange Event Details</h3>
+        <button id="close-settings-btn" type="button" class="p-1 rounded-lg hover:bg-white/15 transition" aria-label="Close settings">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="settings-form" class="p-5 space-y-4">
+        <div>
+          <label for="setting-title" class="block text-sm font-semibold text-stone-800 mb-1">Exchange Name</label>
+          <input id="setting-title" type="text" maxlength="60" class="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm focus:border-pine-700 outline-none" required />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="setting-budget" class="block text-sm font-semibold text-stone-800 mb-1">Gift Budget</label>
+            <input id="setting-budget" type="text" maxlength="20" placeholder="$30" class="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm focus:border-pine-700 outline-none" />
+          </div>
+          <div>
+            <label for="setting-date" class="block text-sm font-semibold text-stone-800 mb-1">Exchange Date</label>
+            <input id="setting-date" type="text" maxlength="25" placeholder="25 Dec 2026" class="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm focus:border-pine-700 outline-none" />
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button id="cancel-settings-btn" type="button" class="px-4 py-2 rounded-xl text-sm font-medium text-stone-600 hover:bg-stone-100 transition">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl text-sm font-semibold bg-pine-800 hover:bg-pine-900 text-white transition">Save Details</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: ORGANIZER MASTER LIST ==================== -->
+  <div id="organizer-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-pine-950/75 backdrop-blur-xs" role="dialog" aria-modal="true" aria-labelledby="organizer-modal-title">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden animate-pop border border-stone-200">
+      <div class="px-5 py-4 bg-pine-900 text-white flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="shield-alert" class="w-5 h-5 text-gold-400"></i>
+          <h3 id="organizer-modal-title" class="font-serif text-lg font-bold">Organizer Master List</h3>
+        </div>
+        <button id="close-organizer-btn" type="button" class="p-1 rounded-lg hover:bg-white/15 transition" aria-label="Close organizer list">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div id="organizer-warning" class="p-6 text-center space-y-4">
+        <p class="text-sm text-stone-700">This reveals <strong>every Secret Santa pairing</strong> at once. Only open this if you are the organizer and aren't worried about spoilers!</p>
+        <div class="flex justify-center gap-2.5">
+          <button id="organizer-cancel-btn" type="button" class="px-4 py-2 rounded-xl border border-stone-300 text-sm font-semibold text-stone-700 hover:bg-stone-50 transition">Keep Secret</button>
+          <button id="organizer-confirm-btn" type="button" class="px-4 py-2 rounded-xl bg-berry-700 hover:bg-berry-800 text-white text-sm font-semibold transition">Reveal All Pairings</button>
+        </div>
+      </div>
+
+      <div id="organizer-table-wrap" class="hidden p-5 space-y-4">
+        <div class="max-h-72 overflow-y-auto rounded-xl border border-stone-200">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-stone-50 text-xs uppercase text-stone-500 border-b border-stone-200">
+              <tr>
+                <th class="px-4 py-2.5 font-semibold">Secret Santa</th>
+                <th class="px-4 py-2.5 font-semibold">Buys Gift For</th>
+              </tr>
+            </thead>
+            <tbody id="organizer-tbody" class="divide-y divide-stone-100"></tbody>
+          </table>
+        </div>
+        <div class="flex flex-wrap justify-between gap-2">
+          <button id="copy-all-matches-btn" type="button" class="px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-semibold inline-flex items-center gap-1.5 transition">
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+            <span>Copy Full List</span>
+          </button>
+          <button id="close-organizer-done-btn" type="button" class="px-4 py-2 rounded-xl bg-pine-800 hover:bg-pine-900 text-white text-xs font-semibold transition">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: CONFIRMATION DIALOG ==================== -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-pine-950/70 backdrop-blur-xs" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 animate-pop border border-stone-200 space-y-4">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-xl bg-berry-100 text-berry-700 flex items-center justify-center shrink-0">
+          <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h3 id="confirm-modal-title" class="font-serif text-lg font-bold text-stone-900">Are you sure?</h3>
+          <p id="confirm-modal-body" class="text-sm text-stone-600 mt-1"></p>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-1">
+        <button id="confirm-no-btn" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold text-stone-600 hover:bg-stone-100 transition">Cancel</button>
+        <button id="confirm-yes-btn" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold bg-berry-700 hover:bg-berry-800 text-white transition">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 translate-y-3 transition-all duration-200">
+    <div class="px-4 py-2.5 rounded-full bg-pine-950 text-white text-xs sm:text-sm font-medium shadow-lg border border-white/10 flex items-center gap-2">
+      <i data-lucide="check-circle-2" class="w-4 h-4 text-gold-400"></i>
+      <span id="toast-message">Saved!</span>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_KEY = 'christmas_secret_santa_v3';
+      const AVATAR_COLORS = [
+        'bg-berry-700 text-white',
+        'bg-pine-800 text-white',
+        'bg-gold-600 text-white',
+        'bg-emerald-700 text-white',
+        'bg-rose-700 text-white',
+        'bg-amber-700 text-white',
+        'bg-teal-800 text-white',
+        'bg-red-800 text-white',
+      ];
+
+      const DEFAULT_PARTICIPANTS = [
+        { id: 'p1', name: 'Chloe', wishlist: 'Specialty coffee beans, scented soy candles, or a good thriller novel' },
+        { id: 'p2', name: 'Liam', wishlist: 'BBQ rubs, insulated travel mug, or fun patterned socks' },
+        { id: 'p3', name: 'Maya', wishlist: 'Indoor plant pots, dark sea-salt chocolate, or herbal tea sampler' },
+        { id: 'p4', name: 'Noah', wishlist: 'Card games, craft hot sauce, or a portable Bluetooth speaker' },
+      ];
+
+      function detectDefaultBaseUrl() {
+        try {
+          if (window.location && /^https?:\/\//i.test(window.location.href)) {
+            return window.location.href.split('#')[0];
+          }
+        } catch (e) {}
+        return '';
+      }
+
+      let state = {
+        eventTitle: 'Christmas 2026 Secret Santa',
+        budget: '$30',
+        exchangeDate: '25 Dec 2026',
+        baseUrl: detectDefaultBaseUrl(),
+        participants: DEFAULT_PARTICIPANTS.map((p) => ({ ...p })),
+        exclusions: [], // [{ a: id, b: id }]
+        assignments: {}, // { giverId: recipientId }
+        activeTab: 'signup',
+        sparklesOn: true,
+      };
+
+      let editingParticipantId = null;
+      let activeGroupDraw = null; // { e, b, d, m: [{ g, r, w }] }
+      let activeRevealedEntry = null; // { g, r, w }
+      let pendingConfirmAction = null;
+      let toastTimer = null;
+      let snowInterval = null;
+
+      // ---------- UTF-8 Safe Base64URL Encoding for Single Group Link ----------
+      function encodePayload(obj) {
+        const json = JSON.stringify(obj);
+        const bytes = new TextEncoder().encode(json);
+        let binary = '';
+        for (let i = 0; i < bytes.length; i++) {
+          binary += String.fromCharCode(bytes[i]);
+        }
+        return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      }
+
+      function decodePayload(token) {
+        try {
+          let b64 = token.replace(/-/g, '+').replace(/_/g, '/');
+          while (b64.length % 4) b64 += '=';
+          const binary = atob(b64);
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i++) {
+            bytes[i] = binary.charCodeAt(i);
+          }
+          const json = new TextDecoder().decode(bytes);
+          const parsed = JSON.parse(json);
+          if (parsed && Array.isArray(parsed.m) && parsed.m.length >= 3) return parsed;
+        } catch (e) {}
+        return null;
+      }
+
+      function buildGroupDrawPayload() {
+        if (!hasValidDraw()) return null;
+        const byId = Object.fromEntries(state.participants.map((p) => [p.id, p]));
+        const matches = state.participants.map((giver) => {
+          const rec = byId[state.assignments[giver.id]];
+          return {
+            g: giver.name,
+            r: rec ? rec.name : '',
+            w: rec ? rec.wishlist || '' : '',
+          };
+        });
+        return {
+          e: state.eventTitle || 'Christmas Secret Santa',
+          b: state.budget || 'Flexible',
+          d: state.exchangeDate || 'Christmas Day',
+          m: matches,
+        };
+      }
+
+      function buildGroupShareLink() {
+        const payload = buildGroupDrawPayload();
+        if (!payload) return '';
+        const token = encodePayload(payload);
+        const rawBase = (state.baseUrl || '').trim();
+        const base = rawBase
+          ? rawBase.split('#')[0]
+          : 'https://your-secret-santa-site.com/christmas_secret_santa.html';
+        return `${base}#draw=${token}`;
+      }
+
+      // ---------- Storage ----------
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {}
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return;
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.participants)) {
+            state = {
+              ...state,
+              ...parsed,
+              exclusions: Array.isArray(parsed.exclusions) ? parsed.exclusions : [],
+              assignments: parsed.assignments && typeof parsed.assignments === 'object' ? parsed.assignments : {},
+            };
+          }
+        } catch (e) {}
+        if (!state.baseUrl) {
+          state.baseUrl = detectDefaultBaseUrl();
+        }
+      }
+
+      // ---------- Helpers ----------
+      function uid() {
+        return 'p_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function getInitials(name) {
+        const parts = name.trim().split(/\s+/).filter(Boolean);
+        if (parts.length === 0) return '?';
+        if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+        return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+      }
+
+      function getAvatarClass(index) {
+        return AVATAR_COLORS[index % AVATAR_COLORS.length];
+      }
+
+      function hasValidDraw() {
+        const ids = state.participants.map((p) => p.id);
+        if (ids.length < 3) return false;
+        return ids.every((id) => state.assignments[id] && ids.includes(state.assignments[id]));
+      }
+
+      function showToast(msg) {
+        const toast = document.getElementById('toast');
+        const toastMsg = document.getElementById('toast-message');
+        toastMsg.textContent = msg;
+        toast.classList.remove('opacity-0', 'translate-y-3');
+        toast.classList.add('opacity-100', 'translate-y-0');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toast.classList.remove('opacity-100', 'translate-y-0');
+          toast.classList.add('opacity-0', 'translate-y-3');
+        }, 2800);
+      }
+
+      function copyText(text, successMsg) {
+        const fallback = () => {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          try {
+            document.execCommand('copy');
+            showToast(successMsg);
+          } catch (err) {
+            showToast('Could not copy automatically.');
+          }
+          document.body.removeChild(ta);
+        };
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => showToast(successMsg)).catch(fallback);
+        } else {
+          fallback();
+        }
+      }
+
+      function openConfirmModal(title, body, onConfirm) {
+        document.getElementById('confirm-modal-title').textContent = title;
+        document.getElementById('confirm-modal-body').textContent = body;
+        pendingConfirmAction = onConfirm;
+        document.getElementById('confirm-modal').classList.remove('hidden');
+      }
+
+      function closeConfirmModal() {
+        pendingConfirmAction = null;
+        document.getElementById('confirm-modal').classList.add('hidden');
+      }
+
+      // ---------- Guest Group Link View (Opened via #draw=... or Preview) ----------
+      function openGuestGroupView(drawPayload, isPreview) {
+        activeGroupDraw = drawPayload;
+        activeRevealedEntry = null;
+
+        const heroImg = document.getElementById('hero-banner-img');
+        const guestImg = document.getElementById('guest-banner-img');
+        if (heroImg && guestImg && !guestImg.src) guestImg.src = heroImg.src;
+
+        document.getElementById('guest-event-title').textContent = drawPayload.e || 'Christmas Secret Santa';
+        document.getElementById('guest-header-budget').textContent = `Budget: ${drawPayload.b || 'Flexible'}`;
+        document.getElementById('guest-header-date').textContent = drawPayload.d || 'Christmas Day';
+
+        document.getElementById('guest-name-input').value = '';
+        document.getElementById('guest-lookup-error').classList.add('hidden');
+
+        // Render clickable quick-tap name chips
+        const chipsContainer = document.getElementById('guest-name-chips');
+        chipsContainer.innerHTML = drawPayload.m
+          .map(
+            (entry) => `
+            <button
+              type="button"
+              data-guest-chip="${escapeHtml(entry.g)}"
+              class="px-3 py-1 rounded-full text-xs font-medium bg-stone-100 hover:bg-pine-100 hover:text-pine-900 text-stone-700 border border-stone-200 transition"
+            >
+              ${escapeHtml(entry.g)}
+            </button>
+          `
+          )
+          .join('');
+
+        document.getElementById('guest-step-lookup').classList.remove('hidden');
+        document.getElementById('guest-step-revealed').classList.add('hidden');
+        document.getElementById('guest-preview-bar').classList.toggle('hidden', !isPreview);
+
+        document.getElementById('organizer-shell').classList.add('hidden');
+        document.getElementById('guest-view').classList.remove('hidden');
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        if (window.lucide) window.lucide.createIcons();
+        setTimeout(() => document.getElementById('guest-name-input').focus(), 80);
+      }
+
+      function revealGuestMatchByName(rawName) {
+        if (!activeGroupDraw) return;
+        const errEl = document.getElementById('guest-lookup-error');
+        errEl.classList.add('hidden');
+
+        const cleaned = rawName.trim().toLowerCase();
+        if (!cleaned) {
+          errEl.textContent = 'Please type your name first.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+
+        const entry = activeGroupDraw.m.find((item) => item.g.trim().toLowerCase() === cleaned);
+        if (!entry) {
+          errEl.textContent = `We couldn't find "${rawName.trim()}" in this draw. Check the spelling or tap your name below.`;
+          errEl.classList.remove('hidden');
+          return;
+        }
+
+        activeRevealedEntry = entry;
+        document.getElementById('guest-giver-name').textContent = entry.g;
+        document.getElementById('guest-recipient-name').textContent = entry.r;
+        document.getElementById('guest-budget-pill').textContent = `Budget: ${activeGroupDraw.b || 'Flexible'}`;
+        document.getElementById('guest-date-pill').textContent = `Date: ${activeGroupDraw.d || 'Christmas Day'}`;
+        document.getElementById('guest-wishlist').textContent =
+          entry.w || 'No specific wish list added — surprise them with something thoughtful!';
+
+        document.getElementById('guest-step-lookup').classList.add('hidden');
+        document.getElementById('guest-step-revealed').classList.remove('hidden');
+
+        if (typeof window.confetti === 'function') {
+          window.confetti({
+            particleCount: 80,
+            spread: 75,
+            origin: { y: 0.6 },
+            colors: ['#B0231C', '#1B4332', '#DFB657', '#FFFFFF'],
+          });
+        }
+      }
+
+      function closeGuestPreview() {
+        activeGroupDraw = null;
+        activeRevealedEntry = null;
+        document.getElementById('guest-view').classList.add('hidden');
+        document.getElementById('organizer-shell').classList.remove('hidden');
+      }
+
+      function checkHashForGroupLink() {
+        const hash = window.location.hash || '';
+        const match = hash.match(/#draw=([A-Za-z0-9_-]+)/);
+        if (match && match[1]) {
+          const payload = decodePayload(match[1]);
+          if (payload) {
+            openGuestGroupView(payload, false);
+            return true;
+          }
+        }
+        return false;
+      }
+
+      // ---------- Secret Santa Derangement Solver ----------
+      function isForbidden(giverId, recipientId) {
+        if (giverId === recipientId) return true;
+        return state.exclusions.some(
+          (ex) =>
+            (ex.a === giverId && ex.b === recipientId) ||
+            (ex.b === giverId && ex.a === recipientId)
+        );
+      }
+
+      function shuffle(arr) {
+        const copy = arr.slice();
+        for (let i = copy.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [copy[i], copy[j]] = [copy[j], copy[i]];
+        }
+        return copy;
+      }
+
+      function generateSecretSantaAssignments() {
+        const ids = state.participants.map((p) => p.id);
+        if (ids.length < 3) return null;
+
+        const validOptions = {};
+        for (const g of ids) {
+          validOptions[g] = shuffle(ids.filter((r) => !isForbidden(g, r)));
+          if (validOptions[g].length === 0) return null;
+        }
+        const orderedGivers = ids.slice().sort((a, b) => validOptions[a].length - validOptions[b].length);
+        const used = new Set();
+        const result = {};
+
+        function backtrack(idx) {
+          if (idx === orderedGivers.length) return true;
+          const giver = orderedGivers[idx];
+          for (const rec of validOptions[giver]) {
+            if (!used.has(rec)) {
+              used.add(rec);
+              result[giver] = rec;
+              if (backtrack(idx + 1)) return true;
+              used.delete(rec);
+              delete result[giver];
+            }
+          }
+          return false;
+        }
+
+        return backtrack(0) ? result : null;
+      }
+
+      // ---------- Festive Sparkles ----------
+      function spawnSparkle() {
+        if (!state.sparklesOn) return;
+        const layer = document.getElementById('snow-layer');
+        if (!layer) return;
+        const el = document.createElement('span');
+        el.className = 'snowflake';
+        el.textContent = Math.random() > 0.5 ? '✦' : '❄';
+        el.style.left = Math.random() * 100 + 'vw';
+        el.style.fontSize = (9 + Math.random() * 10) + 'px';
+        const duration = 7 + Math.random() * 7;
+        el.style.animationDuration = duration + 's';
+        layer.appendChild(el);
+        setTimeout(() => {
+          if (el.parentNode) el.parentNode.removeChild(el);
+        }, duration * 1000);
+      }
+
+      function syncSparkles() {
+        const label = document.getElementById('snow-btn-label');
+        label.textContent = state.sparklesOn ? 'Sparkles On' : 'Sparkles Off';
+        if (snowInterval) {
+          clearInterval(snowInterval);
+          snowInterval = null;
+        }
+        if (state.sparklesOn) {
+          snowInterval = setInterval(spawnSparkle, 950);
+        } else {
+          document.getElementById('snow-layer').innerHTML = '';
+        }
+      }
+
+      // ---------- Render Functions ----------
+      function renderHeader() {
+        document.getElementById('hero-title').textContent = state.eventTitle || 'Christmas Secret Santa';
+        const count = state.participants.length;
+        document.getElementById('hero-count').textContent = `${count} ${count === 1 ? 'person' : 'people'} in the hat`;
+        document.getElementById('hero-budget').textContent = `Budget: ${state.budget || 'Flexible'}`;
+        document.getElementById('hero-date').textContent = state.exchangeDate || 'Christmas Day';
+      }
+
+      function renderTabs() {
+        const tabSignup = document.getElementById('tab-signup');
+        const tabReveal = document.getElementById('tab-reveal');
+        const viewSignup = document.getElementById('view-signup');
+        const viewReveal = document.getElementById('view-reveal');
+        const badge = document.getElementById('tab-reveal-badge');
+
+        const drawn = hasValidDraw();
+        badge.classList.toggle('hidden', !drawn);
+
+        const activeClasses = ['bg-pine-800', 'text-white', 'shadow-xs'];
+        const inactiveClasses = ['text-stone-600', 'hover:bg-stone-200/70', 'hover:text-stone-900'];
+
+        if (state.activeTab === 'signup') {
+          tabSignup.classList.add(...activeClasses);
+          tabSignup.classList.remove(...inactiveClasses);
+          tabSignup.setAttribute('aria-selected', 'true');
+
+          tabReveal.classList.remove(...activeClasses);
+          tabReveal.classList.add(...inactiveClasses);
+          tabReveal.setAttribute('aria-selected', 'false');
+
+          viewSignup.classList.remove('hidden');
+          viewReveal.classList.add('hidden');
+        } else {
+          tabReveal.classList.add(...activeClasses);
+          tabReveal.classList.remove(...inactiveClasses);
+          tabReveal.setAttribute('aria-selected', 'true');
+
+          tabSignup.classList.remove(...activeClasses);
+          tabSignup.classList.add(...inactiveClasses);
+          tabSignup.setAttribute('aria-selected', 'false');
+
+          viewReveal.classList.remove('hidden');
+          viewSignup.classList.add('hidden');
+        }
+      }
+
+      function renderParticipants() {
+        const container = document.getElementById('participants-container');
+        const emptyState = document.getElementById('empty-hat-state');
+        const countPill = document.getElementById('hat-count-pill');
+        const subtitle = document.getElementById('hat-subtitle');
+        const drawBtn = document.getElementById('draw-names-btn');
+        const drawBtnLabel = document.getElementById('draw-btn-label');
+        const readinessText = document.getElementById('draw-readiness-text');
+        const loadDemoBtn = document.getElementById('load-demo-btn');
+        const clearAllBtn = document.getElementById('clear-all-btn');
+        const alreadyDrawnBanner = document.getElementById('already-drawn-banner');
+
+        const count = state.participants.length;
+        const drawn = hasValidDraw();
+
+        countPill.textContent = String(count);
+        loadDemoBtn.classList.toggle('hidden', count > 0);
+        clearAllBtn.classList.toggle('hidden', count === 0);
+        alreadyDrawnBanner.classList.toggle('hidden', !drawn);
+
+        if (count === 0) {
+          container.innerHTML = '';
+          emptyState.classList.remove('hidden');
+        } else {
+          emptyState.classList.add('hidden');
+          container.innerHTML = state.participants
+            .map((p, idx) => {
+              const isEditing = editingParticipantId === p.id;
+              const wishlistHtml = p.wishlist
+                ? `<p class="text-xs text-stone-500 mt-1 line-clamp-2"><span class="font-medium text-stone-600">Wish list:</span> ${escapeHtml(p.wishlist)}</p>`
+                : `<p class="text-xs text-stone-400 italic mt-1">No wish list added yet</p>`;
+
+              return `
+                <div class="group p-3.5 rounded-xl border ${isEditing ? 'border-pine-700 bg-pine-100/40 ring-2 ring-pine-700/15' : 'border-stone-200/90 bg-stone-50/50 hover:bg-white hover:border-stone-300'} transition flex items-start gap-3">
+                  <div class="w-10 h-10 rounded-xl ${getAvatarClass(idx)} font-bold text-sm flex items-center justify-center shrink-0 shadow-xs">
+                    ${escapeHtml(getInitials(p.name))}
+                  </div>
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="font-semibold text-sm text-stone-900 truncate">${escapeHtml(p.name)}</span>
+                    </div>
+                    ${wishlistHtml}
+                  </div>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      data-action="edit"
+                      data-id="${escapeHtml(p.id)}"
+                      class="p-1.5 rounded-lg text-stone-400 hover:text-pine-800 hover:bg-pine-100 transition"
+                      title="Edit ${escapeHtml(p.name)}"
+                      aria-label="Edit ${escapeHtml(p.name)}"
+                    >
+                      <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                    </button>
+                    <button
+                      type="button"
+                      data-action="remove"
+                      data-id="${escapeHtml(p.id)}"
+                      class="p-1.5 rounded-lg text-stone-400 hover:text-berry-700 hover:bg-berry-100 transition"
+                      title="Remove ${escapeHtml(p.name)}"
+                      aria-label="Remove ${escapeHtml(p.name)}"
+                    >
+                      <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    </button>
+                  </div>
+                </div>
+              `;
+            })
+            .join('');
+        }
+
+        if (count < 3) {
+          const needed = 3 - count;
+          subtitle.textContent = `Add ${needed} more ${needed === 1 ? 'person' : 'people'} to start the draw.`;
+          drawBtn.disabled = true;
+          drawBtnLabel.textContent = 'Need at Least 3 Names';
+          readinessText.innerHTML = `<i data-lucide="info" class="w-4 h-4 text-gold-600 shrink-0"></i><span>Secret Santa needs at least 3 participants so matches stay a surprise.</span>`;
+        } else {
+          subtitle.textContent = `${count} participants ready for the Christmas gift exchange.`;
+          drawBtn.disabled = false;
+          drawBtnLabel.textContent = drawn ? 'Re-Draw Secret Santa Names' : 'Draw Secret Santa Names';
+          readinessText.innerHTML = `<i data-lucide="check-circle-2" class="w-4 h-4 text-pine-700 shrink-0"></i><span>Everyone is ready! Click to generate your single group link.</span>`;
+        }
+      }
+
+      function renderExclusions() {
+        const selectA = document.getElementById('excl-person-a');
+        const selectB = document.getElementById('excl-person-b');
+        const list = document.getElementById('exclusions-list');
+        const badge = document.getElementById('exclusions-count-badge');
+
+        const validIds = new Set(state.participants.map((p) => p.id));
+        state.exclusions = state.exclusions.filter((ex) => validIds.has(ex.a) && validIds.has(ex.b) && ex.a !== ex.b);
+
+        if (state.exclusions.length > 0) {
+          badge.textContent = String(state.exclusions.length);
+          badge.classList.remove('hidden');
+        } else {
+          badge.classList.add('hidden');
+        }
+
+        const optionsHtml =
+          state.participants.length === 0
+            ? '<option value="">Add people first</option>'
+            : state.participants.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join('');
+
+        selectA.innerHTML = optionsHtml;
+        selectB.innerHTML = optionsHtml;
+        if (state.participants.length >= 2) {
+          selectB.selectedIndex = 1;
+        }
+
+        if (state.exclusions.length === 0) {
+          list.innerHTML = '<li class="text-stone-400 italic py-1">No pair exclusions added.</li>';
+        } else {
+          const byId = Object.fromEntries(state.participants.map((p) => [p.id, p.name]));
+          list.innerHTML = state.exclusions
+            .map(
+              (ex, idx) => `
+              <li class="flex items-center justify-between px-3 py-2 rounded-lg bg-stone-50 border border-stone-200/80">
+                <span class="text-stone-700 font-medium">${escapeHtml(byId[ex.a])} <span class="text-stone-400 mx-1">↔</span> ${escapeHtml(byId[ex.b])}</span>
+                <button
+                  type="button"
+                  data-remove-excl="${idx}"
+                  class="text-stone-400 hover:text-berry-700 p-0.5 transition"
+                  aria-label="Remove exclusion"
+                >
+                  <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                </button>
+              </li>
+            `
+            )
+            .join('');
+        }
+      }
+
+      function renderRevealBoard() {
+        const notReady = document.getElementById('reveal-not-ready');
+        const board = document.getElementById('reveal-board');
+        const baseInput = document.getElementById('base-url-input');
+        const linkOutput = document.getElementById('group-link-output');
+        const countEl = document.getElementById('group-link-count');
+        const pillsEl = document.getElementById('drawn-people-pills');
+
+        baseInput.value = state.baseUrl || '';
+
+        if (!hasValidDraw()) {
+          notReady.classList.remove('hidden');
+          board.classList.add('hidden');
+          return;
+        }
+
+        notReady.classList.add('hidden');
+        board.classList.remove('hidden');
+
+        linkOutput.value = buildGroupShareLink();
+        countEl.textContent = String(state.participants.length);
+
+        pillsEl.innerHTML = state.participants
+          .map(
+            (p, idx) => `
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-stone-100 border border-stone-200 text-xs font-medium text-stone-800">
+              <span class="w-5 h-5 rounded-full ${getAvatarClass(idx)} text-[10px] font-bold flex items-center justify-center">${escapeHtml(getInitials(p.name))}</span>
+              <span>${escapeHtml(p.name)}</span>
+            </span>
+          `
+          )
+          .join('');
+      }
+
+      function renderAll() {
+        renderHeader();
+        renderTabs();
+        renderParticipants();
+        renderExclusions();
+        renderRevealBoard();
+        if (window.lucide && typeof window.lucide.createIcons === 'function') {
+          window.lucide.createIcons();
+        }
+      }
+
+      // ---------- Form & Actions ----------
+      function resetForm() {
+        editingParticipantId = null;
+        document.getElementById('input-name').value = '';
+        document.getElementById('input-wishlist').value = '';
+        document.getElementById('name-error').classList.add('hidden');
+        document.getElementById('form-heading').textContent = 'Put a Name in the Hat';
+        document.getElementById('submit-btn-text').textContent = 'Add Name to the Hat';
+        document.getElementById('cancel-edit-btn').classList.add('hidden');
+      }
+
+      function startEditParticipant(id) {
+        const person = state.participants.find((p) => p.id === id);
+        if (!person) return;
+        editingParticipantId = id;
+        document.getElementById('input-name').value = person.name;
+        document.getElementById('input-wishlist').value = person.wishlist || '';
+        document.getElementById('name-error').classList.add('hidden');
+        document.getElementById('form-heading').textContent = `Edit ${person.name}`;
+        document.getElementById('submit-btn-text').textContent = 'Save Changes';
+        document.getElementById('cancel-edit-btn').classList.remove('hidden');
+        document.getElementById('input-name').focus();
+        renderParticipants();
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      function invalidateDraw() {
+        state.assignments = {};
+      }
+
+      function handleJoinSubmit(e) {
+        e.preventDefault();
+        const nameInput = document.getElementById('input-name');
+        const wishlistInput = document.getElementById('input-wishlist');
+        const nameError = document.getElementById('name-error');
+
+        const name = nameInput.value.trim();
+        const wishlist = wishlistInput.value.trim();
+
+        nameError.classList.add('hidden');
+
+        if (!name) {
+          nameError.textContent = 'Please enter a name to drop into the hat.';
+          nameError.classList.remove('hidden');
+          nameInput.focus();
+          return;
+        }
+
+        const duplicate = state.participants.some(
+          (p) => p.name.toLowerCase() === name.toLowerCase() && p.id !== editingParticipantId
+        );
+        if (duplicate) {
+          nameError.textContent = `"${name}" is already in the hat! Add a last initial if two people share a name.`;
+          nameError.classList.remove('hidden');
+          nameInput.focus();
+          return;
+        }
+
+        if (editingParticipantId) {
+          const idx = state.participants.findIndex((p) => p.id === editingParticipantId);
+          if (idx !== -1) {
+            state.participants[idx] = { ...state.participants[idx], name, wishlist };
+            showToast(`Updated ${name}!`);
+          }
+        } else {
+          state.participants.push({ id: uid(), name, wishlist });
+          invalidateDraw();
+          showToast(`${name} is in the hat!`);
+        }
+
+        resetForm();
+        saveState();
+        renderAll();
+        nameInput.focus();
+      }
+
+      function handleBulkAdd() {
+        const raw = document.getElementById('bulk-names-input').value;
+        const names = raw
+          .split(/[\n,]+/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+
+        if (names.length === 0) {
+          showToast('Enter at least one name first.');
+          return;
+        }
+
+        const existingLower = new Set(state.participants.map((p) => p.name.toLowerCase()));
+        let added = 0;
+        for (const n of names) {
+          if (!existingLower.has(n.toLowerCase())) {
+            state.participants.push({ id: uid(), name: n.slice(0, 45), wishlist: '' });
+            existingLower.add(n.toLowerCase());
+            added++;
+          }
+        }
+
+        if (added > 0) {
+          invalidateDraw();
+          saveState();
+          renderAll();
+          showToast(`Added ${added} ${added === 1 ? 'name' : 'names'} to the hat!`);
+        } else {
+          showToast('All of those names are already in the hat.');
+        }
+
+        document.getElementById('bulk-names-input').value = '';
+        document.getElementById('bulk-panel').classList.add('hidden');
+      }
+
+      function runDraw(switchToReveal) {
+        const errEl = document.getElementById('draw-error-msg');
+        errEl.classList.add('hidden');
+
+        const result = generateSecretSantaAssignments();
+        if (!result) {
+          errEl.textContent =
+            'Could not find a valid Secret Santa match with the current pair exclusions. Try removing an exclusion or adding another person.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+
+        state.assignments = result;
+        if (switchToReveal) {
+          state.activeTab = 'reveal';
+        }
+        saveState();
+        renderAll();
+        showToast('Matches drawn! Your group link is ready to share.');
+        if (typeof window.confetti === 'function') {
+          window.confetti({
+            particleCount: 55,
+            spread: 65,
+            origin: { y: 0.65 },
+            colors: ['#B0231C', '#1B4332', '#DFB657', '#FAF6F0'],
+          });
+        }
+      }
+
+      // ---------- Organizer Modal ----------
+      function openOrganizerModal() {
+        document.getElementById('organizer-warning').classList.remove('hidden');
+        document.getElementById('organizer-table-wrap').classList.add('hidden');
+        document.getElementById('organizer-modal').classList.remove('hidden');
+      }
+
+      function showOrganizerTable() {
+        const byId = Object.fromEntries(state.participants.map((p) => [p.id, p]));
+        const tbody = document.getElementById('organizer-tbody');
+        tbody.innerHTML = state.participants
+          .map((giver) => {
+            const rec = byId[state.assignments[giver.id]];
+            return `
+              <tr>
+                <td class="px-4 py-2.5 font-semibold text-stone-900">${escapeHtml(giver.name)}</td>
+                <td class="px-4 py-2.5 font-semibold text-berry-700">${escapeHtml(rec ? rec.name : '—')}</td>
+              </tr>
+            `;
+          })
+          .join('');
+        document.getElementById('organizer-warning').classList.add('hidden');
+        document.getElementById('organizer-table-wrap').classList.remove('hidden');
+      }
+
+      // ---------- Event Listeners ----------
+      function bindEvents() {
+        // Guest Group Link View events
+        document.getElementById('guest-lookup-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          revealGuestMatchByName(document.getElementById('guest-name-input').value);
+        });
+
+        document.getElementById('guest-name-chips').addEventListener('click', (e) => {
+          const chip = e.target.closest('button[data-guest-chip]');
+          if (!chip) return;
+          const name = chip.getAttribute('data-guest-chip');
+          document.getElementById('guest-name-input').value = name;
+          revealGuestMatchByName(name);
+        });
+
+        document.getElementById('guest-check-another-btn').addEventListener('click', () => {
+          activeRevealedEntry = null;
+          document.getElementById('guest-name-input').value = '';
+          document.getElementById('guest-lookup-error').classList.add('hidden');
+          document.getElementById('guest-step-revealed').classList.add('hidden');
+          document.getElementById('guest-step-lookup').classList.remove('hidden');
+          document.getElementById('guest-name-input').focus();
+        });
+
+        document.getElementById('guest-copy-reminder-btn').addEventListener('click', () => {
+          if (!activeGroupDraw || !activeRevealedEntry) return;
+          const text = `${activeGroupDraw.e}\nYou are Secret Santa for: ${activeRevealedEntry.r}\nBudget: ${activeGroupDraw.b}\nDate: ${activeGroupDraw.d}${activeRevealedEntry.w ? '\nWish list: ' + activeRevealedEntry.w : ''}`;
+          copyText(text, 'Match reminder copied!');
+        });
+
+        document.getElementById('exit-guest-preview-btn').addEventListener('click', closeGuestPreview);
+
+        // Tabs
+        document.getElementById('tab-signup').addEventListener('click', () => {
+          state.activeTab = 'signup';
+          saveState();
+          renderTabs();
+        });
+
+        document.getElementById('tab-reveal').addEventListener('click', () => {
+          state.activeTab = 'reveal';
+          saveState();
+          renderAll();
+        });
+
+        document.getElementById('go-to-reveal-btn').addEventListener('click', () => {
+          state.activeTab = 'reveal';
+          saveState();
+          renderAll();
+        });
+
+        document.getElementById('back-to-signup-btn').addEventListener('click', () => {
+          state.activeTab = 'signup';
+          saveState();
+          renderTabs();
+        });
+
+        document.getElementById('edit-list-btn').addEventListener('click', () => {
+          state.activeTab = 'signup';
+          saveState();
+          renderTabs();
+        });
+
+        // Base URL & Group Link Copy / Preview
+        document.getElementById('save-base-url-btn').addEventListener('click', () => {
+          state.baseUrl = document.getElementById('base-url-input').value.trim();
+          saveState();
+          renderRevealBoard();
+          showToast('Group link updated!');
+        });
+
+        document.getElementById('copy-group-link-btn').addEventListener('click', () => {
+          const link = buildGroupShareLink();
+          if (link) copyText(link, 'Group link copied!');
+        });
+
+        document.getElementById('copy-group-message-btn').addEventListener('click', () => {
+          const link = buildGroupShareLink();
+          if (!link) return;
+          const msg = `🎄 ${state.eventTitle} is drawn! Open this link, enter your name, and see who you're buying for (Budget: ${state.budget}, Date: ${state.exchangeDate}):\n${link}`;
+          copyText(msg, 'Group chat message copied!');
+        });
+
+        document.getElementById('preview-group-link-btn').addEventListener('click', () => {
+          const payload = buildGroupDrawPayload();
+          if (payload) openGuestGroupView(payload, true);
+        });
+
+        // Sparkles toggle
+        document.getElementById('toggle-snow-btn').addEventListener('click', () => {
+          state.sparklesOn = !state.sparklesOn;
+          saveState();
+          syncSparkles();
+        });
+
+        // Join form
+        document.getElementById('join-form').addEventListener('submit', handleJoinSubmit);
+        document.getElementById('cancel-edit-btn').addEventListener('click', () => {
+          resetForm();
+          renderParticipants();
+          if (window.lucide) window.lucide.createIcons();
+        });
+
+        // Bulk add
+        document.getElementById('toggle-bulk-btn').addEventListener('click', () => {
+          document.getElementById('bulk-panel').classList.toggle('hidden');
+        });
+        document.getElementById('bulk-cancel-btn').addEventListener('click', () => {
+          document.getElementById('bulk-panel').classList.add('hidden');
+        });
+        document.getElementById('bulk-add-btn').addEventListener('click', handleBulkAdd);
+
+        // Participants list delegation (edit / remove)
+        document.getElementById('participants-container').addEventListener('click', (e) => {
+          const btn = e.target.closest('button[data-action]');
+          if (!btn) return;
+          const id = btn.getAttribute('data-id');
+          const action = btn.getAttribute('data-action');
+          if (action === 'edit') {
+            startEditParticipant(id);
+          } else if (action === 'remove') {
+            const person = state.participants.find((p) => p.id === id);
+            if (!person) return;
+            state.participants = state.participants.filter((p) => p.id !== id);
+            if (editingParticipantId === id) resetForm();
+            invalidateDraw();
+            saveState();
+            renderAll();
+            showToast(`Removed ${person.name}.`);
+          }
+        });
+
+        // Clear list & Load sample group
+        document.getElementById('clear-all-btn').addEventListener('click', () => {
+          openConfirmModal(
+            'Clear all names?',
+            'This will remove everyone from the hat and clear any drawn matches.',
+            () => {
+              state.participants = [];
+              state.exclusions = [];
+              invalidateDraw();
+              resetForm();
+              saveState();
+              renderAll();
+              showToast('Hat cleared!');
+            }
+          );
+        });
+
+        document.getElementById('load-demo-btn').addEventListener('click', () => {
+          state.participants = DEFAULT_PARTICIPANTS.map((p) => ({ ...p, id: uid() }));
+          state.exclusions = [];
+          invalidateDraw();
+          saveState();
+          renderAll();
+          showToast('Loaded sample group!');
+        });
+
+        // Exclusions accordion
+        document.getElementById('toggle-exclusions-btn').addEventListener('click', () => {
+          const panel = document.getElementById('exclusions-panel');
+          const chevron = document.getElementById('exclusions-chevron');
+          panel.classList.toggle('hidden');
+          chevron.classList.toggle('rotate-180');
+        });
+
+        document.getElementById('add-exclusion-btn').addEventListener('click', () => {
+          if (state.participants.length < 2) {
+            showToast('Add at least 2 people first.');
+            return;
+          }
+          const a = document.getElementById('excl-person-a').value;
+          const b = document.getElementById('excl-person-b').value;
+          if (!a || !b || a === b) {
+            showToast('Pick two different people to keep apart.');
+            return;
+          }
+          const exists = state.exclusions.some(
+            (ex) => (ex.a === a && ex.b === b) || (ex.a === b && ex.b === a)
+          );
+          if (exists) {
+            showToast('That pair exclusion is already added.');
+            return;
+          }
+          state.exclusions.push({ a, b });
+          invalidateDraw();
+          saveState();
+          renderAll();
+          showToast('Pair exclusion added.');
+        });
+
+        document.getElementById('exclusions-list').addEventListener('click', (e) => {
+          const btn = e.target.closest('button[data-remove-excl]');
+          if (!btn) return;
+          const idx = Number(btn.getAttribute('data-remove-excl'));
+          if (!Number.isNaN(idx)) {
+            state.exclusions.splice(idx, 1);
+            invalidateDraw();
+            saveState();
+            renderAll();
+            showToast('Exclusion removed.');
+          }
+        });
+
+        // Draw & Re-draw
+        document.getElementById('draw-names-btn').addEventListener('click', () => {
+          if (hasValidDraw()) {
+            openConfirmModal(
+              'Re-draw all Secret Santa matches?',
+              'Everyone will receive a brand-new match and a new group link will be generated.',
+              () => runDraw(true)
+            );
+          } else {
+            runDraw(true);
+          }
+        });
+
+        document.getElementById('redraw-btn').addEventListener('click', () => {
+          openConfirmModal(
+            'Re-draw everyone?',
+            'This will shuffle all names again and generate a fresh group link.',
+            () => runDraw(true)
+          );
+        });
+
+        // Settings modal
+        document.getElementById('open-settings-btn').addEventListener('click', () => {
+          document.getElementById('setting-title').value = state.eventTitle;
+          document.getElementById('setting-budget').value = state.budget;
+          document.getElementById('setting-date').value = state.exchangeDate;
+          document.getElementById('settings-modal').classList.remove('hidden');
+        });
+        document.getElementById('close-settings-btn').addEventListener('click', () => {
+          document.getElementById('settings-modal').classList.add('hidden');
+        });
+        document.getElementById('cancel-settings-btn').addEventListener('click', () => {
+          document.getElementById('settings-modal').classList.add('hidden');
+        });
+        document.getElementById('settings-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          state.eventTitle = document.getElementById('setting-title').value.trim() || 'Christmas Secret Santa';
+          state.budget = document.getElementById('setting-budget').value.trim() || 'Flexible';
+          state.exchangeDate = document.getElementById('setting-date').value.trim() || 'Christmas Day';
+          saveState();
+          renderAll();
+          document.getElementById('settings-modal').classList.add('hidden');
+          showToast('Event details updated!');
+        });
+
+        // Organizer modal
+        document.getElementById('organizer-peek-btn').addEventListener('click', openOrganizerModal);
+        document.getElementById('close-organizer-btn').addEventListener('click', () => {
+          document.getElementById('organizer-modal').classList.add('hidden');
+        });
+        document.getElementById('organizer-cancel-btn').addEventListener('click', () => {
+          document.getElementById('organizer-modal').classList.add('hidden');
+        });
+        document.getElementById('close-organizer-done-btn').addEventListener('click', () => {
+          document.getElementById('organizer-modal').classList.add('hidden');
+        });
+        document.getElementById('organizer-confirm-btn').addEventListener('click', showOrganizerTable);
+        document.getElementById('copy-all-matches-btn').addEventListener('click', () => {
+          const byId = Object.fromEntries(state.participants.map((p) => [p.id, p.name]));
+          const lines = state.participants.map((g) => `${g.name} -> ${byId[state.assignments[g.id]] || '?'}`);
+          const text = `${state.eventTitle} (${state.budget}, ${state.exchangeDate})\n` + lines.join('\n');
+          copyText(text, 'Full organizer list copied!');
+        });
+
+        // Reset exchange
+        document.getElementById('reset-exchange-btn').addEventListener('click', () => {
+          openConfirmModal(
+            'Start a fresh exchange?',
+            'This clears all current names, exclusions, and matches so you can set up a brand-new Secret Santa.',
+            () => {
+              state.participants = [];
+              state.exclusions = [];
+              invalidateDraw();
+              state.activeTab = 'signup';
+              resetForm();
+              saveState();
+              renderAll();
+              showToast('Ready for a fresh exchange!');
+            }
+          );
+        });
+
+        // Confirm modal buttons
+        document.getElementById('confirm-no-btn').addEventListener('click', closeConfirmModal);
+        document.getElementById('confirm-yes-btn').addEventListener('click', () => {
+          const fn = pendingConfirmAction;
+          closeConfirmModal();
+          if (typeof fn === 'function') fn();
+        });
+
+        // Close modals on Escape
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            closeConfirmModal();
+            document.getElementById('settings-modal').classList.add('hidden');
+            document.getElementById('organizer-modal').classList.add('hidden');
+          }
+        });
+
+        // Handle direct hash navigation
+        window.addEventListener('hashchange', () => {
+          checkHashForGroupLink();
+        });
+      }
+
+      // ---------- Init ----------
+      loadState();
+      bindEvents();
+      syncSparkles();
+      renderAll();
+      checkHashForGroupLink();
+    })();
+  </script>
+</body>
+</html>
