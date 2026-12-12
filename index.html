@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0D261C" />
   <title>Christmas Secret Santa — One Link for Everyone</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -82,6 +83,10 @@
         transform: translateY(105vh) rotate(220deg);
         opacity: 0;
       }
+    }
+    /* Stop iOS Safari zooming in when a field is tapped (it zooms below 16px). */
+    @media (max-width: 639px) {
+      input, textarea, select { font-size: 16px !important; }
     }
   </style>
 </head>
@@ -215,12 +220,12 @@
   <div id="organizer-shell" class="flex-1 flex flex-col">
     <!-- Hero Banner -->
     <header class="relative w-full overflow-hidden bg-pine-950 text-white shadow-md">
-      <div class="relative h-56 sm:h-64 md:h-72 w-full">
+      <div class="relative min-h-56 sm:min-h-64 md:min-h-72 w-full flex flex-col justify-end">
         <img
           id="hero-banner-img"
           src="images/hero.jpg"
           alt="Festive Christmas Secret Santa gift exchange table"
-          class="w-full h-full object-cover object-center opacity-55 max-w-full"
+          class="absolute inset-0 w-full h-full object-cover object-center opacity-55 max-w-full"
         />
         <div class="absolute inset-0 bg-gradient-to-t from-pine-950 via-pine-950/65 to-pine-950/30"></div>
 
@@ -246,7 +251,7 @@
         </div>
 
         <!-- Hero Content -->
-        <div class="absolute inset-x-0 bottom-0 max-w-5xl mx-auto px-4 sm:px-6 pb-6 sm:pb-7">
+        <div class="relative w-full max-w-5xl mx-auto px-4 sm:px-6 pt-16 pb-6 sm:pb-7">
           <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
             <div>
               <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-berry-700/90 border border-berry-600/60 text-xs font-semibold tracking-wide uppercase mb-2">
@@ -291,7 +296,7 @@
             class="inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl text-sm font-semibold transition"
           >
             <span class="w-5 h-5 rounded-full text-xs flex items-center justify-center font-bold bg-current/15">1</span>
-            <span>Put Names In</span>
+            <span class="whitespace-nowrap"><span class="sm:hidden">Names</span><span class="hidden sm:inline">Put Names In</span></span>
           </button>
           <button
             id="tab-reveal"
@@ -301,7 +306,7 @@
             class="inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl text-sm font-semibold transition"
           >
             <span class="w-5 h-5 rounded-full text-xs flex items-center justify-center font-bold bg-current/15">2</span>
-            <span>Share Group Link</span>
+            <span class="whitespace-nowrap"><span class="sm:hidden">Share Link</span><span class="hidden sm:inline">Share Group Link</span></span>
             <span id="tab-reveal-badge" class="hidden px-1.5 py-0.5 rounded-full text-[11px] font-bold bg-berry-700 text-white">Ready</span>
           </button>
         </div>
@@ -792,7 +797,7 @@
   </div>
 
   <!-- Toast Notification -->
-  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 translate-y-3 transition-all duration-200">
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 w-max max-w-[calc(100vw-2rem)] pointer-events-none opacity-0 translate-y-3 transition-all duration-200">
     <div class="px-4 py-2.5 rounded-full bg-pine-950 text-white text-xs sm:text-sm font-medium shadow-lg border border-white/10 flex items-center gap-2">
       <i data-lucide="check-circle-2" class="w-4 h-4 text-gold-400"></i>
       <span id="toast-message">Saved!</span>
@@ -1053,7 +1058,10 @@
         document.getElementById('guest-view').classList.remove('hidden');
         window.scrollTo({ top: 0, behavior: 'instant' });
         if (window.lucide) window.lucide.createIcons();
-        setTimeout(() => document.getElementById('guest-name-input').focus(), 80);
+        // Skip auto-focus on touch screens so the keyboard doesn't cover the card.
+        if (!window.matchMedia('(pointer: coarse)').matches) {
+          setTimeout(() => document.getElementById('guest-name-input').focus(), 80);
+        }
       }
 
       function revealGuestMatchByName(rawName) {
