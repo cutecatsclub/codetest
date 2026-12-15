@@ -473,7 +473,7 @@
                       <span>Keep Pairs Apart</span>
                       <span id="exclusions-count-badge" class="hidden px-2 py-0.5 rounded-full text-[11px] font-bold bg-gold-100 text-gold-600">0</span>
                     </div>
-                    <p class="text-xs text-stone-500">Stop partners or siblings from drawing each other</p>
+                    <p class="text-xs text-stone-500">Keep partners apart, or lock someone's match</p>
                   </div>
                 </div>
                 <i id="exclusions-chevron" data-lucide="chevron-down" class="w-4 h-4 text-stone-400 transition-transform"></i>
@@ -493,6 +493,26 @@
                   <span>Add Pair Exclusion (Both Ways)</span>
                 </button>
                 <ul id="exclusions-list" class="space-y-1.5 text-xs"></ul>
+
+                <div class="pt-3 mt-1 border-t border-stone-100 space-y-2">
+                  <p class="text-xs font-semibold text-stone-800">
+                    Lock a Match
+                    <span class="font-normal text-stone-500">— the first person always buys for the second, even after re-draws or adding people</span>
+                  </p>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <select id="fixed-giver" aria-label="Giver" class="px-3 py-2 rounded-xl border border-stone-300 bg-stone-50 text-sm outline-none focus:border-pine-700"></select>
+                    <select id="fixed-recipient" aria-label="Buys for" class="px-3 py-2 rounded-xl border border-stone-300 bg-stone-50 text-sm outline-none focus:border-pine-700"></select>
+                  </div>
+                  <button
+                    id="add-fixed-btn"
+                    type="button"
+                    class="w-full py-2 px-3 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
+                  >
+                    <i data-lucide="lock" class="w-3.5 h-3.5"></i>
+                    <span>Lock Match (One Way)</span>
+                  </button>
+                  <ul id="fixed-list" class="space-y-1.5 text-xs"></ul>
+                </div>
               </div>
             </div>
           </div>
@@ -870,6 +890,7 @@
         baseUrl: detectDefaultBaseUrl(),
         participants: DEFAULT_PARTICIPANTS.map((p) => ({ ...p })),
         exclusions: [], // [{ a: id, b: id }]
+        fixedPairs: [], // [{ g: giverId, r: recipientId }] locked matches
         assignments: {}, // { giverId: recipientId }
         activeTab: 'signup',
         sparklesOn: true,
@@ -1112,6 +1133,7 @@
               ...state,
               ...parsed,
               exclusions: Array.isArray(parsed.exclusions) ? parsed.exclusions : [],
+              fixedPairs: Array.isArray(parsed.fixedPairs) ? parsed.fixedPairs : [],
               assignments: parsed.assignments && typeof parsed.assignments === 'object' ? parsed.assignments : {},
             };
           }
@@ -1316,8 +1338,22 @@
       }
 
       // ---------- Secret Santa Derangement Solver ----------
+      function isExcluded(giverId, recipientId) {
+        return state.exclusions.some(
+          (ex) =>
+            (ex.a === giverId && ex.b === recipientId) ||
+            (ex.b === giverId && ex.a === recipientId)
+        );
+      }
+
       function isForbidden(giverId, recipientId) {
         if (giverId === recipientId) return true;
+        // Locked matches: a locked giver may only get their locked recipient,
+        // and a locked recipient may only be drawn by their locked giver.
+        for (const fp of state.fixedPairs) {
+          if (fp.g === giverId && fp.r !== recipientId) return true;
+          if (fp.r === recipientId && fp.g !== giverId) return true;
+        }
         return state.exclusions.some(
           (ex) =>
             (ex.a === giverId && ex.b === recipientId) ||
@@ -1363,6 +1399,50 @@
         }
 
         return backtrack(0) ? result : null;
+      }
+
+      // Add a newcomer to an existing draw without reshuffling everyone:
+      // pick one unlocked match X -> Y and turn it into X -> new -> Y.
+      // Only X's match changes. Returns false if no valid slot exists.
+      function slotIntoDraw(newId) {
+        const lockedGivers = new Set(state.fixedPairs.map((fp) => fp.g));
+        const candidates = state.participants
+          .map((p) => p.id)
+          .filter((x) => {
+            const y = state.assignments[x];
+            return (
+              x !== newId &&
+              y &&
+              !lockedGivers.has(x) &&
+              !isForbidden(x, newId) &&
+              !isForbidden(newId, y)
+            );
+          });
+        if (candidates.length === 0) return false;
+        const x = candidates[Math.floor(Math.random() * candidates.length)];
+        state.assignments[newId] = state.assignments[x];
+        state.assignments[x] = newId;
+        return true;
+      }
+
+      // Adds people; keeps the current draw if there is one. Returns 'kept', 'cleared' or 'none'.
+      function addPeopleToDraw(newPeople) {
+        const hadDraw = hasValidDraw();
+        for (const p of newPeople) state.participants.push(p);
+        if (!hadDraw) {
+          invalidateDraw();
+          return 'none';
+        }
+        for (const p of newPeople) {
+          if (!slotIntoDraw(p.id)) {
+            invalidateDraw();
+            return 'cleared';
+          }
+          if (p.wishlist && isValidStoreId(state.wishStoreId)) {
+            saveWish(state.wishStoreId, p.name, p.wishlist).catch(() => {});
+          }
+        }
+        return 'kept';
       }
 
       // ---------- Festive Sparkles ----------
@@ -1537,9 +1617,11 @@
 
         const validIds = new Set(state.participants.map((p) => p.id));
         state.exclusions = state.exclusions.filter((ex) => validIds.has(ex.a) && validIds.has(ex.b) && ex.a !== ex.b);
+        state.fixedPairs = state.fixedPairs.filter((fp) => validIds.has(fp.g) && validIds.has(fp.r) && fp.g !== fp.r);
+        const ruleCount = state.exclusions.length + state.fixedPairs.length;
 
-        if (state.exclusions.length > 0) {
-          badge.textContent = String(state.exclusions.length);
+        if (ruleCount > 0) {
+          badge.textContent = String(ruleCount);
           badge.classList.remove('hidden');
         } else {
           badge.classList.add('hidden');
@@ -1552,8 +1634,37 @@
 
         selectA.innerHTML = optionsHtml;
         selectB.innerHTML = optionsHtml;
+        const fixedG = document.getElementById('fixed-giver');
+        const fixedR = document.getElementById('fixed-recipient');
+        fixedG.innerHTML = optionsHtml;
+        fixedR.innerHTML = optionsHtml;
         if (state.participants.length >= 2) {
           selectB.selectedIndex = 1;
+          fixedR.selectedIndex = 1;
+        }
+
+        const fixedList = document.getElementById('fixed-list');
+        if (state.fixedPairs.length === 0) {
+          fixedList.innerHTML = '<li class="text-stone-400 italic py-1">No locked matches.</li>';
+        } else {
+          const names = Object.fromEntries(state.participants.map((p) => [p.id, p.name]));
+          fixedList.innerHTML = state.fixedPairs
+            .map(
+              (fp, idx) => `
+              <li class="flex items-center justify-between px-3 py-2 rounded-lg bg-pine-100/50 border border-pine-100">
+                <span class="text-stone-700 font-medium">${escapeHtml(names[fp.g])} <span class="text-stone-400 mx-1">buys for</span> ${escapeHtml(names[fp.r])}</span>
+                <button
+                  type="button"
+                  data-remove-fixed="${idx}"
+                  class="text-stone-400 hover:text-berry-700 p-0.5 transition"
+                  aria-label="Unlock match"
+                >
+                  <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                </button>
+              </li>
+            `
+            )
+            .join('');
         }
 
         if (state.exclusions.length === 0) {
@@ -1707,9 +1818,14 @@
             showToast(`Updated ${name}!`);
           }
         } else {
-          state.participants.push({ id: uid(), name, wishlist });
-          invalidateDraw();
-          showToast(`${name} is in the hat!`);
+          const outcome = addPeopleToDraw([{ id: uid(), name, wishlist }]);
+          if (outcome === 'kept') {
+            showToast(`${name} added to the current draw. Send everyone the new group link.`);
+          } else if (outcome === 'cleared') {
+            showToast(`${name} is in the hat, but the matches need a re-draw.`);
+          } else {
+            showToast(`${name} is in the hat!`);
+          }
         }
 
         resetForm();
@@ -1731,20 +1847,28 @@
         }
 
         const existingLower = new Set(state.participants.map((p) => p.name.toLowerCase()));
-        let added = 0;
+        const fresh = [];
         for (const n of names) {
-          if (!existingLower.has(n.toLowerCase())) {
-            state.participants.push({ id: uid(), name: n.slice(0, 45), wishlist: '' });
-            existingLower.add(n.toLowerCase());
-            added++;
+          const clean = n.slice(0, 45);
+          if (!existingLower.has(clean.toLowerCase())) {
+            fresh.push({ id: uid(), name: clean, wishlist: '' });
+            existingLower.add(clean.toLowerCase());
           }
         }
+        const added = fresh.length;
 
         if (added > 0) {
-          invalidateDraw();
+          const outcome = addPeopleToDraw(fresh);
           saveState();
           renderAll();
-          showToast(`Added ${added} ${added === 1 ? 'name' : 'names'} to the hat!`);
+          const label = `${added} ${added === 1 ? 'name' : 'names'}`;
+          if (outcome === 'kept') {
+            showToast(`Added ${label} to the current draw. Send everyone the new group link.`);
+          } else if (outcome === 'cleared') {
+            showToast(`Added ${label}, but the matches need a re-draw.`);
+          } else {
+            showToast(`Added ${label} to the hat!`);
+          }
         } else {
           showToast('All of those names are already in the hat.');
         }
@@ -1760,7 +1884,7 @@
         const result = generateSecretSantaAssignments();
         if (!result) {
           errEl.textContent =
-            'Could not find a valid Secret Santa match with the current pair exclusions. Try removing an exclusion or adding another person.';
+            'Could not find a valid Secret Santa match with the current pair rules. Try removing an exclusion or locked match, or adding another person.';
           errEl.classList.remove('hidden');
           return;
         }
@@ -1989,6 +2113,7 @@
               state.participants = [];
               resetWishStore();
               state.exclusions = [];
+              state.fixedPairs = [];
               invalidateDraw();
               resetForm();
               saveState();
@@ -2001,6 +2126,7 @@
         document.getElementById('load-demo-btn').addEventListener('click', () => {
           state.participants = DEFAULT_PARTICIPANTS.map((p) => ({ ...p, id: uid() }));
           state.exclusions = [];
+          state.fixedPairs = [];
           invalidateDraw();
           saveState();
           renderAll();
@@ -2050,6 +2176,51 @@
             saveState();
             renderAll();
             showToast('Exclusion removed.');
+          }
+        });
+
+        // Locked matches
+        document.getElementById('add-fixed-btn').addEventListener('click', () => {
+          if (state.participants.length < 2) {
+            showToast('Add at least 2 people first.');
+            return;
+          }
+          const g = document.getElementById('fixed-giver').value;
+          const r = document.getElementById('fixed-recipient').value;
+          if (!g || !r || g === r) {
+            showToast('Pick two different people.');
+            return;
+          }
+          if (isExcluded(g, r)) {
+            showToast('Those two are kept apart. Remove that exclusion first.');
+            return;
+          }
+          if (state.fixedPairs.some((fp) => fp.g === g)) {
+            showToast('That person already has a locked match.');
+            return;
+          }
+          if (state.fixedPairs.some((fp) => fp.r === r)) {
+            showToast('Someone is already locked to buy for that person.');
+            return;
+          }
+          state.fixedPairs.push({ g, r });
+          // Keep the current draw if it already has this match; otherwise it needs a re-draw.
+          const keepsDraw = hasValidDraw() && state.assignments[g] === r;
+          if (!keepsDraw) invalidateDraw();
+          saveState();
+          renderAll();
+          showToast(keepsDraw ? 'Match locked. Current draw kept.' : 'Match locked. Draw names again to apply it.');
+        });
+
+        document.getElementById('fixed-list').addEventListener('click', (e) => {
+          const btn = e.target.closest('button[data-remove-fixed]');
+          if (!btn) return;
+          const idx = Number(btn.getAttribute('data-remove-fixed'));
+          if (!Number.isNaN(idx)) {
+            state.fixedPairs.splice(idx, 1);
+            saveState();
+            renderAll();
+            showToast('Match unlocked.');
           }
         });
 
@@ -2126,6 +2297,7 @@
               state.participants = [];
               resetWishStore();
               state.exclusions = [];
+              state.fixedPairs = [];
               invalidateDraw();
               state.activeTab = 'signup';
               resetForm();
